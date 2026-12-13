@@ -7,7 +7,7 @@ using SanctumOfAshes.World;
 namespace SanctumOfAshes.Graphics;
 
 /// <summary>
-/// Full 3D renderer for the gothic cathedral arena, articulated hero and enemies,
+/// Full 3D renderer for the gothic cathedral arena, sculpted anatomical hero and enemies,
 /// flickering brazier lighting, atmospheric fog, telegraphs, spells, and Diablo-style loot beams.
 /// </summary>
 public sealed class WorldRenderer : IDisposable
@@ -16,7 +16,7 @@ public sealed class WorldRenderer : IDisposable
     private readonly BasicEffect _litEffect;
     private readonly BasicEffect _unlitEffect;
 
-    // Reusable 3D procedural meshes
+    // Reusable 3D procedural meshes (architecture & VFX)
     private readonly MeshData _floorMesh;
     private readonly MeshData _boxMesh;
     private readonly MeshData _cylinderMesh;
@@ -29,12 +29,25 @@ public sealed class WorldRenderer : IDisposable
     private readonly MeshData _beamCylinderMesh;
     private readonly MeshData _quadDiscMesh;
 
+    // Sculpted character & equipment meshes
+    private readonly MeshData _torsoMesh;
+    private readonly MeshData _limbMesh;
+    private readonly MeshData _robeMesh;
+    private readonly MeshData _pauldronMesh;
+    private readonly MeshData _hornMesh;
+    private readonly MeshData _greatswordBladeMesh;
+    private readonly MeshData _kiteShieldMesh;
+    private readonly MeshData _crownMesh;
+
     // Procedural textures
     private readonly Texture2D _whiteTex;
     private readonly Texture2D _floorTex;
     private readonly Texture2D _wallTex;
     private readonly Texture2D _runeTex;
     private readonly Texture2D _metalTex;
+    private readonly Texture2D _clothTex;
+    private readonly Texture2D _boneTex;
+    private readonly Texture2D _magmaSkinTex;
     private readonly Texture2D _radialGlowTex;
 
     public WorldRenderer(GraphicsDevice device)
@@ -45,20 +58,32 @@ public sealed class WorldRenderer : IDisposable
         _floorTex = ProceduralTextureFactory.CreateDungeonFloor(device, 512);
         _wallTex = ProceduralTextureFactory.CreateStoneWall(device, 256);
         _runeTex = ProceduralTextureFactory.CreateSanctuaryRuneDisc(device, 512);
-        _metalTex = ProceduralTextureFactory.CreateMetalArmor(device, 128);
+        _metalTex = ProceduralTextureFactory.CreateMetalArmor(device, 256);
+        _clothTex = ProceduralTextureFactory.CreateClothFabric(device, 256);
+        _boneTex = ProceduralTextureFactory.CreateAgedBone(device, 256);
+        _magmaSkinTex = ProceduralTextureFactory.CreateDemonMagmaSkin(device, 256);
         _radialGlowTex = ProceduralTextureFactory.CreateRadialGlow(device, 128, 2.0f);
 
         _floorMesh = ProceduralMeshFactory.CreateFloorQuad(device, GameConfig.ArenaHalfSize * 2f + 8f, 12f);
         _boxMesh = ProceduralMeshFactory.CreateBox(device, 1f, 1f, 1f);
         _cylinderMesh = ProceduralMeshFactory.CreateCylinder(device, 0.5f, 0.5f, 1f, 16, true);
         _coneMesh = ProceduralMeshFactory.CreateCylinder(device, 0.5f, 0.08f, 1f, 14, true);
-        _sphereMesh = ProceduralMeshFactory.CreateSphere(device, 0.5f, 14, 10);
+        _sphereMesh = ProceduralMeshFactory.CreateSphere(device, 0.5f, 16, 12);
         _ringMesh = ProceduralMeshFactory.CreateFlatRing(device, 0.86f, 1.0f, 36);
         _slashMesh = ProceduralMeshFactory.CreateCrescentArc(device, 0.38f, 1.0f, MathHelper.ToRadians(145f), 20);
         _crystalMesh = ProceduralMeshFactory.CreateCrystalShard(device, 0.28f, 1.25f);
         _sanctuaryDiscMesh = ProceduralMeshFactory.CreateCylinder(device, GameConfig.SanctuaryRadius + 0.5f, GameConfig.SanctuaryRadius, GameConfig.SanctuaryHeight, 32, true);
         _beamCylinderMesh = ProceduralMeshFactory.CreateCylinder(device, 0.24f, 0.06f, 1f, 14, false);
         _quadDiscMesh = ProceduralMeshFactory.CreateFloorQuad(device, 2f, 1f);
+
+        _torsoMesh = ProceduralMeshFactory.CreateTaperedTorso(device, 18);
+        _limbMesh = ProceduralMeshFactory.CreateLimbCapsule(device, 0.26f, 0.36f, 12);
+        _robeMesh = ProceduralMeshFactory.CreatePleatedRobe(device, 0.58f, 0.30f, 24);
+        _pauldronMesh = ProceduralMeshFactory.CreateSculptedPauldron(device, 14);
+        _hornMesh = ProceduralMeshFactory.CreateCurvedHorn(device, 10, 10);
+        _greatswordBladeMesh = ProceduralMeshFactory.CreateGreatswordBlade(device);
+        _kiteShieldMesh = ProceduralMeshFactory.CreateKiteShield(device);
+        _crownMesh = ProceduralMeshFactory.CreateSpikedCrown(device, 8);
 
         _litEffect = new BasicEffect(device)
         {
@@ -94,7 +119,7 @@ public sealed class WorldRenderer : IDisposable
         // 1. Opaque 3D Architecture
         DrawArena(map, totalTime);
 
-        // 2. Opaque 3D Characters, Monsters, Loot Models, Meteors
+        // 2. Opaque 3D Sculpted Characters, Monsters, Loot Models, Meteors
         DrawHero(combat, totalTime);
         foreach (var enemy in combat.Enemies)
         {
@@ -138,19 +163,19 @@ public sealed class WorldRenderer : IDisposable
         // Key light: warm gothic torchlight from upper front-left
         _litEffect.DirectionalLight0.Enabled = true;
         _litEffect.DirectionalLight0.Direction = Vector3.Normalize(new Vector3(-0.55f, -0.82f, -0.42f));
-        _litEffect.DirectionalLight0.DiffuseColor = new Vector3(1.02f, 0.78f, 0.56f) * flicker;
-        _litEffect.DirectionalLight0.SpecularColor = new Vector3(0.75f, 0.60f, 0.45f) * flicker;
+        _litEffect.DirectionalLight0.DiffuseColor = new Vector3(1.04f, 0.80f, 0.58f) * flicker;
+        _litEffect.DirectionalLight0.SpecularColor = new Vector3(0.82f, 0.66f, 0.48f) * flicker;
 
         // Rim light: cool moonlit blue-violet from behind
         _litEffect.DirectionalLight1.Enabled = true;
         _litEffect.DirectionalLight1.Direction = Vector3.Normalize(new Vector3(0.62f, -0.45f, 0.64f));
-        _litEffect.DirectionalLight1.DiffuseColor = new Vector3(0.32f, 0.44f, 0.78f);
-        _litEffect.DirectionalLight1.SpecularColor = new Vector3(0.35f, 0.48f, 0.85f);
+        _litEffect.DirectionalLight1.DiffuseColor = new Vector3(0.36f, 0.48f, 0.82f);
+        _litEffect.DirectionalLight1.SpecularColor = new Vector3(0.40f, 0.54f, 0.90f);
 
         // Subtle warm bounce from below
         _litEffect.DirectionalLight2.Enabled = true;
         _litEffect.DirectionalLight2.Direction = Vector3.Normalize(new Vector3(0.1f, 0.95f, -0.25f));
-        _litEffect.DirectionalLight2.DiffuseColor = new Vector3(0.18f, 0.12f, 0.14f);
+        _litEffect.DirectionalLight2.DiffuseColor = new Vector3(0.20f, 0.14f, 0.16f);
         _litEffect.DirectionalLight2.SpecularColor = Vector3.Zero;
 
         _unlitEffect.View = camera.View;
@@ -159,10 +184,8 @@ public sealed class WorldRenderer : IDisposable
 
     private void DrawArena(ArenaMap map, float totalTime)
     {
-        // Main flagstone courtyard floor
         DrawLit(_floorMesh, Matrix.Identity, _floorTex, new Color(215, 215, 225), specularPower: 18f);
 
-        // Raised central sanctuary dais + glowing carved rune top
         float daisY = GameConfig.SanctuaryHeight * 0.5f;
         DrawLit(_sanctuaryDiscMesh, Matrix.CreateTranslation(0f, daisY, 0f), _wallTex, new Color(175, 172, 188), specularPower: 22f);
 
@@ -176,36 +199,30 @@ public sealed class WorldRenderer : IDisposable
             emissive: new Vector3(0.28f, 0.18f, 0.06f) * runePulse,
             specularPower: 32f);
 
-        // Perimeter fortress walls + gothic crenellations
         foreach (var wall in map.Walls)
         {
             Matrix world = Matrix.CreateScale(wall.Size) * Matrix.CreateTranslation(wall.Center);
             DrawLit(_boxMesh, world, _wallTex, new Color(165, 165, 182), specularPower: 14f);
         }
 
-        // Pillars (pedestal + fluted column + capital or jagged broken top)
         foreach (var p in map.Pillars)
         {
-            // Plinth base
             DrawLit(_boxMesh,
                 Matrix.CreateScale(p.Radius * 2.15f, 0.7f, p.Radius * 2.15f) * Matrix.CreateTranslation(p.Position + Vector3.Up * 0.35f),
                 _wallTex, new Color(158, 156, 172));
 
-            // Column shaft
             DrawLit(_cylinderMesh,
                 Matrix.CreateScale(p.Radius * 1.65f, p.Height, p.Radius * 1.65f) * Matrix.CreateTranslation(p.Position + Vector3.Up * (p.Height * 0.5f)),
                 _wallTex, new Color(184, 182, 198), specularPower: 24f);
 
             if (!p.Broken)
             {
-                // Ornate gothic capital
                 DrawLit(_boxMesh,
                     Matrix.CreateScale(p.Radius * 2.25f, 0.65f, p.Radius * 2.25f) * Matrix.CreateTranslation(p.Position + Vector3.Up * (p.Height + 0.25f)),
                     _wallTex, new Color(172, 170, 188));
             }
             else
             {
-                // Fallen rubble chunk next to broken column
                 DrawLit(_boxMesh,
                     Matrix.CreateScale(0.95f, 0.62f, 0.85f)
                     * Matrix.CreateRotationY(0.6f)
@@ -215,26 +232,21 @@ public sealed class WorldRenderer : IDisposable
             }
         }
 
-        // Iron Braziers
         foreach (var b in map.Braziers)
         {
-            // Pedestal
             DrawLit(_cylinderMesh,
                 Matrix.CreateScale(0.95f, 1.05f, 0.95f) * Matrix.CreateTranslation(b.Position + Vector3.Up * 0.52f),
                 _metalTex, new Color(68, 66, 76), specularPower: 48f);
 
-            // Iron fire bowl
             DrawLit(_cylinderMesh,
                 Matrix.CreateScale(1.38f, 0.42f, 1.38f) * Matrix.CreateTranslation(b.Position + Vector3.Up * 1.18f),
                 _metalTex, new Color(54, 50, 58), specularPower: 52f);
 
-            // Glowing coal bed
             DrawLit(_sphereMesh,
                 Matrix.CreateScale(0.95f, 0.35f, 0.95f) * Matrix.CreateTranslation(b.Position + Vector3.Up * 1.36f),
                 _whiteTex, new Color(255, 115, 36), emissive: new Vector3(0.9f, 0.36f, 0.08f));
         }
 
-        // Stone Crypt Sarcophagi
         foreach (var prop in map.Props)
         {
             Matrix baseRot = Matrix.CreateRotationY(prop.Yaw);
@@ -253,102 +265,124 @@ public sealed class WorldRenderer : IDisposable
         var p = combat.Player;
         float yaw = p.IsWhirlwinding ? p.WhirlwindAngle : p.FacingYaw;
         float speed = p.Velocity.Length();
-        float walkBob = speed > 0.3f ? MathF.Abs(MathF.Sin(p.WalkCycle)) * 0.10f : MathF.Sin(totalTime * 2.5f) * 0.03f;
-        float legSwing = speed > 0.3f ? MathF.Sin(p.WalkCycle) * 0.52f : 0f;
+        bool moving = speed > 0.3f;
+        float walkBob = moving ? MathF.Abs(MathF.Sin(p.WalkCycle)) * 0.09f : MathF.Sin(totalTime * 2.4f) * 0.025f;
+        float stride = moving ? MathF.Sin(p.WalkCycle) * 0.52f : 0f;
+        float torsoTwist = moving ? MathF.Sin(p.WalkCycle) * 0.08f : 0f;
 
         Matrix root = Matrix.CreateRotationY(yaw) * Matrix.CreateTranslation(p.Position + Vector3.Up * walkBob);
+        Matrix upperBody = Matrix.CreateRotationY(torsoTwist) * Matrix.CreateTranslation(0f, 0.92f, 0f) * root;
 
         bool hitFlash = p.HitFlashTimer > 0f;
-        Color steel = hitFlash ? new Color(255, 120, 120) : new Color(152, 162, 182);
-        Color darkSteel = hitFlash ? new Color(255, 95, 95) : new Color(78, 84, 102);
-        Color crimson = hitFlash ? Color.White : new Color(158, 28, 36);
-        Color goldTrim = new(218, 176, 86);
+        Color steel = hitFlash ? new Color(255, 130, 130) : new Color(156, 166, 186);
+        Color darkSteel = hitFlash ? new Color(255, 100, 100) : new Color(76, 82, 98);
+        Color leather = new(72, 52, 42);
+        Color crimson = hitFlash ? Color.White : new Color(148, 26, 36);
+        Color goldTrim = new(216, 174, 88);
         Color weaponGlow = combat.GetWeaponGlowColor();
         Vector3 hitEmissive = hitFlash ? new Vector3(0.55f, 0.1f, 0.1f) : Vector3.Zero;
 
-        // Animated armored legs
-        DrawLit(_boxMesh,
-            Matrix.CreateScale(0.28f, 0.72f, 0.30f) * Matrix.CreateRotationX(legSwing) * Matrix.CreateTranslation(-0.20f, 0.38f, 0f) * root,
-            _metalTex, darkSteel, hitEmissive, 48f);
-        DrawLit(_boxMesh,
-            Matrix.CreateScale(0.28f, 0.72f, 0.30f) * Matrix.CreateRotationX(-legSwing) * Matrix.CreateTranslation(0.20f, 0.38f, 0f) * root,
-            _metalTex, darkSteel, hitEmissive, 48f);
+        // Articulated Legs: Thigh + Knee Guard + Shin Greave + Sabaton Boot
+        void DrawArmoredLeg(float sideX, float hipAngle)
+        {
+            float kneeBend = MathF.Max(0f, -hipAngle) * 0.65f;
+            Matrix hip = Matrix.CreateRotationX(hipAngle) * Matrix.CreateTranslation(sideX, 0.84f, 0f) * root;
+            // Thigh cuisse
+            DrawLit(_limbMesh, Matrix.CreateScale(0.36f, 0.44f, 0.36f) * Matrix.CreateTranslation(0f, -0.20f, 0f) * hip, _metalTex, darkSteel, hitEmissive, 54f);
+            // Knee poleyn
+            Matrix knee = Matrix.CreateRotationX(kneeBend) * Matrix.CreateTranslation(0f, -0.42f, 0.03f) * hip;
+            DrawLit(_sphereMesh, Matrix.CreateScale(0.24f, 0.22f, 0.26f) * knee, _metalTex, steel, hitEmissive, 72f);
+            // Shin greave
+            DrawLit(_limbMesh, Matrix.CreateScale(0.30f, 0.42f, 0.30f) * Matrix.CreateTranslation(0f, -0.21f, -0.02f) * knee, _metalTex, steel, hitEmissive, 64f);
+            // Sabaton boot
+            DrawLit(_sphereMesh, Matrix.CreateScale(0.24f, 0.14f, 0.38f) * Matrix.CreateTranslation(0f, -0.40f, 0.08f) * knee, _metalTex, darkSteel, hitEmissive, 52f);
+        }
 
-        // Torso cuirass
-        DrawLit(_boxMesh,
-            Matrix.CreateScale(0.76f, 0.84f, 0.46f) * Matrix.CreateTranslation(0f, 1.12f, 0f) * root,
-            _metalTex, steel, hitEmissive, 64f);
+        DrawArmoredLeg(-0.19f, stride);
+        DrawArmoredLeg(0.19f, -stride);
 
-        // Glowing chest rune crest
-        DrawLit(_boxMesh,
-            Matrix.CreateScale(0.22f, 0.28f, 0.08f) * Matrix.CreateTranslation(0f, 1.16f, 0.24f) * root,
-            _whiteTex, goldTrim, new Vector3(0.55f, 0.42f, 0.14f));
+        // Armored Waist Belt + Battle Tasset Skirt (Pleated dark tabard under plate belt)
+        DrawLit(_robeMesh, Matrix.CreateScale(0.68f, 0.46f, 0.62f) * Matrix.CreateTranslation(0f, 0.52f, 0f) * root, _clothTex, crimson, hitEmissive, 14f);
+        DrawLit(_cylinderMesh, Matrix.CreateScale(0.62f, 0.14f, 0.48f) * Matrix.CreateTranslation(0f, 0.92f, 0f) * root, _metalTex, leather, hitEmissive, 22f);
+        DrawLit(_boxMesh, Matrix.CreateScale(0.18f, 0.15f, 0.10f) * Matrix.CreateTranslation(0f, 0.92f, 0.23f) * root, _metalTex, goldTrim, new Vector3(0.22f, 0.16f, 0.05f), 78f);
 
-        // Layered gothic pauldrons
-        DrawLit(_sphereMesh,
-            Matrix.CreateScale(0.46f, 0.40f, 0.46f) * Matrix.CreateTranslation(-0.50f, 1.44f, 0f) * root,
-            _metalTex, steel, hitEmissive, 72f);
-        DrawLit(_sphereMesh,
-            Matrix.CreateScale(0.46f, 0.40f, 0.46f) * Matrix.CreateTranslation(0.50f, 1.44f, 0f) * root,
-            _metalTex, steel, hitEmissive, 72f);
+        // Sculpted V-Tapered Breastplate Cuirass + Gorget Collar
+        DrawLit(_torsoMesh, Matrix.CreateScale(0.92f, 0.84f, 0.88f) * Matrix.CreateTranslation(0f, 0.34f, 0f) * upperBody, _metalTex, steel, hitEmissive, 76f);
+        DrawLit(_cylinderMesh, Matrix.CreateScale(0.42f, 0.18f, 0.42f) * Matrix.CreateTranslation(0f, 0.74f, 0f) * upperBody, _metalTex, darkSteel, hitEmissive, 64f);
+        // Ornate Chest Rune Insignia
+        DrawLit(_crystalMesh, Matrix.CreateScale(0.32f, 0.22f, 0.12f) * Matrix.CreateTranslation(0f, 0.30f, 0.27f) * upperBody, _whiteTex, goldTrim, new Vector3(0.62f, 0.44f, 0.14f), 88f);
 
-        // Helmet + glowing visor slit + crest
-        DrawLit(_sphereMesh,
-            Matrix.CreateScale(0.48f, 0.52f, 0.50f) * Matrix.CreateTranslation(0f, 1.80f, 0.02f) * root,
-            _metalTex, steel, hitEmissive, 70f);
-        DrawLit(_boxMesh,
-            Matrix.CreateScale(0.32f, 0.08f, 0.14f) * Matrix.CreateTranslation(0f, 1.80f, 0.22f) * root,
-            _whiteTex, new Color(120, 230, 255), new Vector3(0.35f, 0.78f, 0.95f));
+        // Layered Sculpted Gothic Pauldrons (left & right) with gilded rims
+        DrawLit(_pauldronMesh, Matrix.CreateScale(0.56f, 0.50f, 0.56f) * Matrix.CreateRotationZ(0.34f) * Matrix.CreateTranslation(-0.48f, 0.62f, 0f) * upperBody, _metalTex, steel, hitEmissive, 80f);
+        DrawLit(_pauldronMesh, Matrix.CreateScale(0.56f, 0.50f, 0.56f) * Matrix.CreateRotationZ(-0.34f) * Matrix.CreateTranslation(0.48f, 0.62f, 0f) * upperBody, _metalTex, steel, hitEmissive, 80f);
+        DrawLit(_pauldronMesh, Matrix.CreateScale(0.42f, 0.36f, 0.42f) * Matrix.CreateRotationZ(0.42f) * Matrix.CreateTranslation(-0.52f, 0.54f, 0f) * upperBody, _metalTex, goldTrim, hitEmissive, 86f);
+        DrawLit(_pauldronMesh, Matrix.CreateScale(0.42f, 0.36f, 0.42f) * Matrix.CreateRotationZ(-0.42f) * Matrix.CreateTranslation(0.52f, 0.54f, 0f) * upperBody, _metalTex, goldTrim, hitEmissive, 86f);
 
-        // Flowing crimson cape (sways with movement)
-        float capeSway = 0.24f + (speed > 0.3f ? 0.22f + MathF.Sin(p.WalkCycle * 1.2f) * 0.10f : MathF.Sin(totalTime * 3f) * 0.04f);
-        DrawLit(_boxMesh,
-            Matrix.CreateScale(0.68f, 1.12f, 0.08f) * Matrix.CreateRotationX(-capeSway) * Matrix.CreateTranslation(0f, 0.94f, -0.34f) * root,
-            _whiteTex, crimson, hitEmissive, 12f);
+        // Sculpted Knight Barbute / Greathelm (cranium + cheek plates + brow ridge + visor + crest)
+        Matrix head = Matrix.CreateTranslation(0f, 0.96f, 0.02f) * upperBody;
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.44f, 0.50f, 0.48f) * head, _metalTex, steel, hitEmissive, 82f);
+        DrawLit(_cylinderMesh, Matrix.CreateScale(0.40f, 0.24f, 0.42f) * Matrix.CreateTranslation(0f, -0.08f, 0.04f) * head, _metalTex, darkSteel, hitEmissive, 74f);
+        // Crest fin along top of helm
+        DrawLit(_boxMesh, Matrix.CreateScale(0.06f, 0.22f, 0.46f) * Matrix.CreateTranslation(0f, 0.22f, -0.02f) * head, _metalTex, goldTrim, hitEmissive, 84f);
+        // Glowing visor eye slit
+        DrawLit(_boxMesh, Matrix.CreateScale(0.28f, 0.055f, 0.12f) * Matrix.CreateTranslation(0f, 0.01f, 0.21f) * head, _whiteTex, new Color(120, 232, 255), new Vector3(0.42f, 0.85f, 1.0f));
 
-        // Left arm + Kite Shield
-        DrawLit(_boxMesh,
-            Matrix.CreateScale(0.24f, 0.62f, 0.24f) * Matrix.CreateTranslation(-0.52f, 1.08f, 0.14f) * root,
-            _metalTex, darkSteel, hitEmissive, 48f);
-        DrawLit(_boxMesh,
-            Matrix.CreateScale(0.12f, 0.86f, 0.64f) * Matrix.CreateRotationY(0.35f) * Matrix.CreateTranslation(-0.68f, 1.06f, 0.28f) * root,
-            _metalTex, new Color(112, 118, 138), hitEmissive, 64f);
-        DrawLit(_boxMesh,
-            Matrix.CreateScale(0.14f, 0.56f, 0.12f) * Matrix.CreateRotationY(0.35f) * Matrix.CreateTranslation(-0.70f, 1.08f, 0.28f) * root,
-            _whiteTex, goldTrim, new Vector3(0.25f, 0.18f, 0.05f));
+        // 3-Segment Flowing Crimson Cape (natural multi-hinge cloth wave)
+        float capeBase = 0.18f + (moving ? 0.24f : 0f);
+        float wave1 = MathF.Sin(moving ? p.WalkCycle * 1.1f : totalTime * 2.6f) * 0.08f;
+        float wave2 = MathF.Sin((moving ? p.WalkCycle * 1.1f : totalTime * 2.6f) - 1.1f) * 0.12f;
+        Matrix cape1 = Matrix.CreateRotationX(-(capeBase + wave1)) * Matrix.CreateTranslation(0f, 0.68f, -0.26f) * upperBody;
+        DrawLit(_boxMesh, Matrix.CreateScale(0.64f, 0.44f, 0.05f) * Matrix.CreateTranslation(0f, -0.22f, 0f) * cape1, _clothTex, crimson, hitEmissive, 12f);
+        Matrix cape2 = Matrix.CreateRotationX(-(0.12f + wave2)) * Matrix.CreateTranslation(0f, -0.42f, 0f) * cape1;
+        DrawLit(_boxMesh, Matrix.CreateScale(0.74f, 0.46f, 0.045f) * Matrix.CreateTranslation(0f, -0.23f, 0f) * cape2, _clothTex, crimson, hitEmissive, 12f);
+        Matrix cape3 = Matrix.CreateRotationX(-(0.10f + wave2 * 1.2f)) * Matrix.CreateTranslation(0f, -0.44f, 0f) * cape2;
+        DrawLit(_boxMesh, Matrix.CreateScale(0.84f, 0.36f, 0.04f) * Matrix.CreateTranslation(0f, -0.18f, 0f) * cape3, _clothTex, crimson, hitEmissive, 12f);
 
-        // Right arm + Runic Greatsword (animated swing & whirlwind)
+        // Left Arm (Upper Arm + Elbow + Vambrace) + Sculpted Heater Kite Shield
+        Matrix leftShoulder = Matrix.CreateRotationX(0.32f - stride * 0.2f) * Matrix.CreateTranslation(-0.48f, 0.54f, 0.04f) * upperBody;
+        DrawLit(_limbMesh, Matrix.CreateScale(0.28f, 0.38f, 0.28f) * Matrix.CreateTranslation(0f, -0.18f, 0f) * leftShoulder, _metalTex, darkSteel, hitEmissive, 56f);
+        Matrix leftForearm = Matrix.CreateRotationX(0.65f) * Matrix.CreateTranslation(0f, -0.34f, 0f) * leftShoulder;
+        DrawLit(_limbMesh, Matrix.CreateScale(0.24f, 0.34f, 0.24f) * Matrix.CreateTranslation(0f, -0.16f, 0f) * leftForearm, _metalTex, steel, hitEmissive, 68f);
+
+        Matrix shieldWorld = Matrix.CreateScale(1.05f)
+            * Matrix.CreateRotationY(MathHelper.Pi + 0.35f)
+            * Matrix.CreateTranslation(-0.14f, -0.18f, 0.14f)
+            * leftForearm;
+        DrawLit(_kiteShieldMesh, shieldWorld, _metalTex, new Color(98, 106, 126), hitEmissive, 76f);
+        DrawLit(_boxMesh, Matrix.CreateScale(0.05f, 0.62f, 0.09f) * Matrix.CreateTranslation(0.08f, 0.02f, 0f) * shieldWorld, _metalTex, goldTrim, new Vector3(0.24f, 0.18f, 0.05f), 84f);
+        DrawLit(_boxMesh, Matrix.CreateScale(0.05f, 0.09f, 0.42f) * Matrix.CreateTranslation(0.08f, 0.14f, 0f) * shieldWorld, _metalTex, goldTrim, new Vector3(0.24f, 0.18f, 0.05f), 84f);
+
+        // Right Arm + Forged Runic Greatsword (diamond blade + arched crossguard + pommel)
         float swingProgress = p.SwingTimer > 0f ? 1f - (p.SwingTimer / MathF.Max(0.01f, p.SwingDuration)) : 0f;
         float armPitch = p.IsWhirlwinding
-            ? 1.45f
+            ? 1.48f
             : p.SwingTimer > 0f
-                ? MathHelper.Lerp(-1.1f, 1.4f, swingProgress)
-                : 0.32f;
+                ? MathHelper.Lerp(-1.15f, 1.45f, swingProgress)
+                : 0.36f + stride * 0.2f;
         float armYaw = p.IsWhirlwinding
-            ? 0.2f
+            ? 0.22f
             : p.SwingTimer > 0f
-                ? (p.SwingCombo == 0 ? MathHelper.Lerp(-1.2f, 1.25f, swingProgress) : MathHelper.Lerp(1.25f, -1.2f, swingProgress))
-                : -0.18f;
+                ? (p.SwingCombo == 0 ? MathHelper.Lerp(-1.25f, 1.25f, swingProgress) : MathHelper.Lerp(1.25f, -1.25f, swingProgress))
+                : -0.16f;
 
-        Matrix weaponPivot = Matrix.CreateRotationX(armPitch)
-            * Matrix.CreateRotationY(armYaw)
-            * Matrix.CreateTranslation(0.54f, 1.24f, 0.18f)
-            * root;
+        Matrix rightShoulder = Matrix.CreateRotationX(armPitch) * Matrix.CreateRotationY(armYaw) * Matrix.CreateTranslation(0.48f, 0.54f, 0.06f) * upperBody;
+        DrawLit(_limbMesh, Matrix.CreateScale(0.28f, 0.38f, 0.28f) * Matrix.CreateTranslation(0f, -0.16f, 0f) * rightShoulder, _metalTex, darkSteel, hitEmissive, 56f);
+        DrawLit(_limbMesh, Matrix.CreateScale(0.24f, 0.32f, 0.24f) * Matrix.CreateTranslation(0f, -0.44f, 0.04f) * rightShoulder, _metalTex, steel, hitEmissive, 70f);
 
-        // Hilt + crossguard + glowing blade
-        DrawLit(_cylinderMesh, Matrix.CreateScale(0.10f, 0.42f, 0.10f) * Matrix.CreateTranslation(0f, 0.12f, 0f) * weaponPivot,
-            _metalTex, goldTrim, specularPower: 60f);
-        DrawLit(_boxMesh, Matrix.CreateScale(0.56f, 0.10f, 0.12f) * Matrix.CreateTranslation(0f, 0.34f, 0f) * weaponPivot,
-            _metalTex, goldTrim, specularPower: 64f);
-        DrawLit(_boxMesh, Matrix.CreateScale(0.16f, 1.75f, 0.06f) * Matrix.CreateTranslation(0f, 1.24f, 0f) * weaponPivot,
-            _metalTex, weaponGlow, weaponGlow.ToVector3() * 0.42f, 88f);
+        Matrix weaponPivot = Matrix.CreateRotationX(0.35f) * Matrix.CreateTranslation(0f, -0.56f, 0.08f) * rightShoulder;
+        // Pommel + Leather Grip + Gothic Crossguard + Forged Diamond Blade
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.14f) * Matrix.CreateTranslation(0f, -0.28f, 0f) * weaponPivot, _metalTex, goldTrim, specularPower: 82f);
+        DrawLit(_cylinderMesh, Matrix.CreateScale(0.075f, 0.42f, 0.075f) * Matrix.CreateTranslation(0f, -0.06f, 0f) * weaponPivot, _clothTex, leather, specularPower: 18f);
+        DrawLit(_boxMesh, Matrix.CreateScale(0.58f, 0.085f, 0.10f) * Matrix.CreateTranslation(0f, 0.16f, 0f) * weaponPivot, _metalTex, goldTrim, specularPower: 86f);
+        DrawLit(_greatswordBladeMesh, Matrix.CreateTranslation(0f, 0.18f, 0f) * weaponPivot, _metalTex, weaponGlow, weaponGlow.ToVector3() * 0.36f, 96f);
     }
 
     private void DrawEnemy(EnemyEntity e, bool isHovered, float totalTime)
     {
         float deathProgress = e.IsDead ? 1f - Math.Clamp(e.DeathTimer / 0.45f, 0f, 1f) : 0f;
         float riseOffset = e.SpawnRiseTimer > 0f ? -(e.SpawnRiseTimer / 0.45f) * 1.4f : 0f;
-        float bob = !e.IsDead ? MathF.Abs(MathF.Sin(e.WalkCycle)) * 0.08f * e.Scale : 0f;
+        float bob = !e.IsDead ? MathF.Abs(MathF.Sin(e.WalkCycle)) * 0.07f * e.Scale : 0f;
+        float stride = !e.IsDead ? MathF.Sin(e.WalkCycle) * 0.48f : 0f;
 
         Matrix deathTilt = e.IsDead ? Matrix.CreateRotationX(deathProgress * MathHelper.PiOver2) : Matrix.Identity;
         Matrix root = Matrix.CreateScale(e.Scale)
@@ -360,9 +394,9 @@ public sealed class WorldRenderer : IDisposable
         bool chilled = e.ChillTimer > 0f;
 
         Vector3 emissive = flash
-            ? new Vector3(0.8f, 0.25f, 0.2f)
+            ? new Vector3(0.85f, 0.25f, 0.2f)
             : chilled
-                ? new Vector3(0.08f, 0.32f, 0.55f)
+                ? new Vector3(0.08f, 0.34f, 0.58f)
                 : isHovered
                     ? new Vector3(0.24f, 0.12f, 0.08f)
                     : Vector3.Zero;
@@ -374,96 +408,247 @@ public sealed class WorldRenderer : IDisposable
             return c;
         }
 
-        float attackSwing = e.AttackAnimTimer > 0f ? MathF.Sin((e.AttackAnimTimer / 0.35f) * MathF.PI) * 1.25f : 0f;
+        float attackSwing = e.AttackAnimTimer > 0f ? MathF.Sin((e.AttackAnimTimer / 0.35f) * MathF.PI) * 1.35f : 0f;
 
         switch (e.Kind)
         {
             case EnemyKind.SkeletonWarrior:
-                Color bone = Tint(e.IsElite ? new Color(235, 214, 168) : new Color(210, 206, 192));
-                DrawLit(_boxMesh, Matrix.CreateScale(0.18f, 0.68f, 0.18f) * Matrix.CreateTranslation(-0.18f, 0.34f, 0f) * root, _whiteTex, bone, emissive);
-                DrawLit(_boxMesh, Matrix.CreateScale(0.18f, 0.68f, 0.18f) * Matrix.CreateTranslation(0.18f, 0.34f, 0f) * root, _whiteTex, bone, emissive);
-                DrawLit(_boxMesh, Matrix.CreateScale(0.56f, 0.68f, 0.32f) * Matrix.CreateTranslation(0f, 1.04f, 0f) * root, _whiteTex, bone, emissive);
-                DrawLit(_sphereMesh, Matrix.CreateScale(0.42f, 0.45f, 0.42f) * Matrix.CreateTranslation(0f, 1.64f, 0.04f) * root, _whiteTex, bone, emissive);
-                // Glowing eerie eyes
-                DrawLit(_boxMesh, Matrix.CreateScale(0.22f, 0.07f, 0.12f) * Matrix.CreateTranslation(0f, 1.66f, 0.20f) * root,
-                    _whiteTex, new Color(110, 255, 120), new Vector3(0.3f, 0.9f, 0.3f));
-                // Rusty sword
-                DrawLit(_boxMesh,
-                    Matrix.CreateScale(0.10f, 1.15f, 0.05f) * Matrix.CreateRotationX(0.45f + attackSwing) * Matrix.CreateTranslation(0.42f, 1.15f, 0.38f) * root,
-                    _metalTex, Tint(new Color(145, 130, 125)), emissive, 40f);
-                // Round buckler
-                DrawLit(_cylinderMesh,
-                    Matrix.CreateScale(0.56f, 0.10f, 0.56f) * Matrix.CreateRotationZ(MathHelper.PiOver2) * Matrix.CreateTranslation(-0.42f, 1.02f, 0.18f) * root,
-                    _metalTex, Tint(new Color(108, 86, 72)), emissive);
+                DrawSkeletonWarrior(root, stride, attackSwing, e.IsElite, Tint, emissive);
                 break;
 
             case EnemyKind.CultistWarlock:
-                Color robe = Tint(new Color(98, 32, 118));
-                DrawLit(_coneMesh, Matrix.CreateScale(0.95f, 1.48f, 0.95f) * Matrix.CreateTranslation(0f, 0.74f, 0f) * root, _whiteTex, robe, emissive);
-                DrawLit(_coneMesh, Matrix.CreateScale(0.58f, 0.56f, 0.58f) * Matrix.CreateTranslation(0f, 1.68f, 0f) * root, _whiteTex, Tint(new Color(62, 20, 78)), emissive);
-                DrawLit(_boxMesh, Matrix.CreateScale(0.20f, 0.07f, 0.10f) * Matrix.CreateTranslation(0f, 1.58f, 0.20f) * root,
-                    _whiteTex, new Color(225, 95, 255), new Vector3(0.75f, 0.22f, 0.95f));
-                // Arcane Staff + Floating Orb
-                DrawLit(_cylinderMesh, Matrix.CreateScale(0.10f, 2.05f, 0.10f) * Matrix.CreateTranslation(0.48f, 1.05f, 0.22f) * root,
-                    _metalTex, new Color(74, 58, 52), emissive);
-                float orbBob = MathF.Sin(totalTime * 5f + e.Id) * 0.08f;
-                DrawLit(_sphereMesh, Matrix.CreateScale(0.32f) * Matrix.CreateTranslation(0.48f, 2.18f + orbBob, 0.22f) * root,
-                    _whiteTex, new Color(210, 95, 255), new Vector3(0.78f, 0.24f, 0.95f));
+                DrawCultistWarlock(root, attackSwing, e.Id, totalTime, Tint, emissive);
                 break;
 
             case EnemyKind.AbyssalBrute:
-                Color skin = Tint(new Color(64, 48, 56));
-                Color magma = new(255, 102, 34);
-                DrawLit(_boxMesh, Matrix.CreateScale(0.38f, 0.72f, 0.38f) * Matrix.CreateTranslation(-0.30f, 0.36f, 0f) * root, _wallTex, skin, emissive);
-                DrawLit(_boxMesh, Matrix.CreateScale(0.38f, 0.72f, 0.38f) * Matrix.CreateTranslation(0.30f, 0.36f, 0f) * root, _wallTex, skin, emissive);
-                DrawLit(_boxMesh, Matrix.CreateScale(1.18f, 0.96f, 0.74f) * Matrix.CreateTranslation(0f, 1.18f, 0f) * root, _wallTex, skin, emissive);
-                // Glowing magma chest core
-                DrawLit(_sphereMesh, Matrix.CreateScale(0.42f, 0.42f, 0.24f) * Matrix.CreateTranslation(0f, 1.22f, 0.34f) * root,
-                    _whiteTex, magma, new Vector3(0.95f, 0.36f, 0.08f));
-                // Head + curved horns
-                DrawLit(_sphereMesh, Matrix.CreateScale(0.50f, 0.48f, 0.50f) * Matrix.CreateTranslation(0f, 1.84f, 0.10f) * root, _wallTex, skin, emissive);
-                DrawLit(_coneMesh, Matrix.CreateScale(0.18f, 0.48f, 0.18f) * Matrix.CreateRotationZ(0.55f) * Matrix.CreateTranslation(-0.32f, 2.08f, 0.10f) * root, _whiteTex, magma, new Vector3(0.5f, 0.15f, 0.04f));
-                DrawLit(_coneMesh, Matrix.CreateScale(0.18f, 0.48f, 0.18f) * Matrix.CreateRotationZ(-0.55f) * Matrix.CreateTranslation(0.32f, 2.08f, 0.10f) * root, _whiteTex, magma, new Vector3(0.5f, 0.15f, 0.04f));
-                // Giant obsidian maul
-                Matrix maul = Matrix.CreateRotationX(0.35f + attackSwing) * Matrix.CreateTranslation(0.78f, 1.20f, 0.25f) * root;
-                DrawLit(_cylinderMesh, Matrix.CreateScale(0.14f, 1.65f, 0.14f) * Matrix.CreateTranslation(0f, 0.55f, 0f) * maul, _metalTex, new Color(55, 52, 62), emissive);
-                DrawLit(_boxMesh, Matrix.CreateScale(0.52f, 0.48f, 0.52f) * Matrix.CreateTranslation(0f, 1.42f, 0f) * maul, _wallTex, new Color(46, 42, 52), new Vector3(0.35f, 0.1f, 0.04f));
+                DrawAbyssalBrute(root, stride, attackSwing, Tint, emissive);
                 break;
 
             case EnemyKind.CryptWardenBoss:
-                Color bossArmor = Tint(new Color(62, 58, 76));
-                Color bossGold = new(240, 186, 72);
-                Color bossCrimson = new(220, 42, 48);
-                DrawLit(_coneMesh, Matrix.CreateScale(1.15f, 1.55f, 1.15f) * Matrix.CreateTranslation(0f, 0.78f, 0f) * root, _metalTex, bossArmor, emissive, 64f);
-                DrawLit(_boxMesh, Matrix.CreateScale(1.10f, 0.92f, 0.62f) * Matrix.CreateTranslation(0f, 1.42f, 0f) * root, _metalTex, bossArmor, emissive, 72f);
-                // Spiked Pauldrons
-                DrawLit(_sphereMesh, Matrix.CreateScale(0.62f, 0.52f, 0.62f) * Matrix.CreateTranslation(-0.74f, 1.78f, 0f) * root, _metalTex, bossGold, emissive, 80f);
-                DrawLit(_sphereMesh, Matrix.CreateScale(0.62f, 0.52f, 0.62f) * Matrix.CreateTranslation(0.74f, 1.78f, 0f) * root, _metalTex, bossGold, emissive, 80f);
-                // Crowned Skull Head
-                DrawLit(_sphereMesh, Matrix.CreateScale(0.54f, 0.58f, 0.54f) * Matrix.CreateTranslation(0f, 2.15f, 0.04f) * root, _whiteTex, Tint(new Color(220, 212, 198)), emissive);
-                DrawLit(_cylinderMesh, Matrix.CreateScale(0.60f, 0.24f, 0.60f) * Matrix.CreateTranslation(0f, 2.46f, 0.04f) * root, _metalTex, bossGold, new Vector3(0.4f, 0.26f, 0.06f));
-                DrawLit(_boxMesh, Matrix.CreateScale(0.30f, 0.09f, 0.14f) * Matrix.CreateTranslation(0f, 2.16f, 0.26f) * root, _whiteTex, bossCrimson, new Vector3(1.0f, 0.2f, 0.15f));
-                // Massive Runeblade
-                Matrix bossBlade = Matrix.CreateRotationX(0.3f + attackSwing) * Matrix.CreateTranslation(0.84f, 1.48f, 0.34f) * root;
-                DrawLit(_boxMesh, Matrix.CreateScale(0.22f, 2.15f, 0.08f) * Matrix.CreateTranslation(0f, 1.1f, 0f) * bossBlade,
-                    _metalTex, bossCrimson, new Vector3(0.85f, 0.22f, 0.12f), 90f);
+                DrawCryptWardenBoss(root, stride, attackSwing, totalTime, Tint, emissive);
                 break;
         }
+    }
+
+    private void DrawSkeletonWarrior(Matrix root, float stride, float attackSwing, bool isElite, Func<Color, Color> tint, Vector3 emissive)
+    {
+        Color bone = tint(isElite ? new Color(235, 212, 168) : new Color(218, 210, 192));
+        Color darkBone = tint(new Color(142, 134, 120));
+        Color rustMetal = tint(isElite ? new Color(196, 152, 78) : new Color(128, 118, 114));
+        Color rag = tint(new Color(74, 58, 52));
+
+        // Articulated bony legs (femur + knobby knee + tibia)
+        void DrawBoneLeg(float sideX, float angle)
+        {
+            Matrix hip = Matrix.CreateRotationX(angle) * Matrix.CreateTranslation(sideX, 0.80f, 0f) * root;
+            DrawLit(_limbMesh, Matrix.CreateScale(0.18f, 0.42f, 0.18f) * Matrix.CreateTranslation(0f, -0.20f, 0f) * hip, _boneTex, bone, emissive, 20f);
+            DrawLit(_sphereMesh, Matrix.CreateScale(0.16f) * Matrix.CreateTranslation(0f, -0.40f, 0f) * hip, _boneTex, darkBone, emissive, 18f);
+            DrawLit(_limbMesh, Matrix.CreateScale(0.15f, 0.40f, 0.15f) * Matrix.CreateTranslation(0f, -0.60f, 0f) * hip, _boneTex, bone, emissive, 20f);
+        }
+
+        DrawBoneLeg(-0.17f, stride);
+        DrawBoneLeg(0.17f, -stride);
+
+        // Pelvis + tattered loincloth + spine column + 3 sculpted rib rings + clavicles
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.46f, 0.22f, 0.30f) * Matrix.CreateTranslation(0f, 0.82f, 0f) * root, _boneTex, darkBone, emissive, 18f);
+        DrawLit(_boxMesh, Matrix.CreateScale(0.32f, 0.42f, 0.06f) * Matrix.CreateRotationX(0.14f) * Matrix.CreateTranslation(0f, 0.64f, 0.16f) * root, _clothTex, rag, emissive, 8f);
+        DrawLit(_cylinderMesh, Matrix.CreateScale(0.14f, 0.66f, 0.14f) * Matrix.CreateTranslation(0f, 1.14f, -0.05f) * root, _boneTex, darkBone, emissive, 22f);
+
+        for (int r = 0; r < 3; r++)
+        {
+            float y = 1.04f + r * 0.14f;
+            float w = 0.50f + r * 0.06f;
+            DrawLit(_cylinderMesh, Matrix.CreateScale(w, 0.08f, 0.32f) * Matrix.CreateTranslation(0f, y, 0.02f) * root, _boneTex, bone, emissive, 24f);
+        }
+        // Shoulder pauldrons (rusted scrap on one shoulder)
+        DrawLit(_pauldronMesh, Matrix.CreateScale(0.38f, 0.32f, 0.38f) * Matrix.CreateRotationZ(0.35f) * Matrix.CreateTranslation(-0.36f, 1.42f, 0f) * root, _metalTex, rustMetal, emissive, 48f);
+
+        // Sculpted Skull (cranium + cheekbones + jaw + glowing emerald eye sockets)
+        Matrix skull = Matrix.CreateTranslation(0f, 1.66f, 0.04f) * root;
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.38f, 0.42f, 0.42f) * skull, _boneTex, bone, emissive, 28f);
+        DrawLit(_boxMesh, Matrix.CreateScale(0.24f, 0.15f, 0.22f) * Matrix.CreateTranslation(0f, -0.15f, 0.08f) * skull, _boneTex, darkBone, emissive, 20f);
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.085f) * Matrix.CreateTranslation(-0.08f, 0.02f, 0.18f) * skull, _whiteTex, new Color(110, 255, 130), new Vector3(0.3f, 0.95f, 0.35f));
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.085f) * Matrix.CreateTranslation(0.08f, 0.02f, 0.18f) * skull, _whiteTex, new Color(110, 255, 130), new Vector3(0.3f, 0.95f, 0.35f));
+
+        // Left arm + Iron-rimmed Buckler
+        Matrix leftArm = Matrix.CreateRotationX(0.35f) * Matrix.CreateTranslation(-0.36f, 1.32f, 0.06f) * root;
+        DrawLit(_limbMesh, Matrix.CreateScale(0.14f, 0.56f, 0.14f) * Matrix.CreateTranslation(0f, -0.24f, 0f) * leftArm, _boneTex, bone, emissive);
+        DrawLit(_cylinderMesh, Matrix.CreateScale(0.56f, 0.09f, 0.56f) * Matrix.CreateRotationZ(MathHelper.PiOver2) * Matrix.CreateTranslation(-0.12f, -0.26f, 0.16f) * leftArm, _metalTex, rustMetal, emissive, 52f);
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.18f, 0.18f, 0.12f) * Matrix.CreateTranslation(-0.18f, -0.26f, 0.16f) * leftArm, _metalTex, new Color(175, 165, 150), emissive, 68f);
+
+        // Right arm + Forged Notched Broadsword
+        Matrix rightArm = Matrix.CreateRotationX(0.38f + attackSwing) * Matrix.CreateTranslation(0.36f, 1.32f, 0.08f) * root;
+        DrawLit(_limbMesh, Matrix.CreateScale(0.14f, 0.56f, 0.14f) * Matrix.CreateTranslation(0f, -0.24f, 0f) * rightArm, _boneTex, bone, emissive);
+        Matrix sword = Matrix.CreateScale(0.74f) * Matrix.CreateRotationX(0.3f) * Matrix.CreateTranslation(0f, -0.44f, 0.06f) * rightArm;
+        DrawLit(_boxMesh, Matrix.CreateScale(0.42f, 0.08f, 0.08f) * Matrix.CreateTranslation(0f, 0.06f, 0f) * sword, _metalTex, rustMetal, emissive, 48f);
+        DrawLit(_greatswordBladeMesh, Matrix.CreateTranslation(0f, 0.08f, 0f) * sword, _metalTex, rustMetal, emissive, 62f);
+    }
+
+    private void DrawCultistWarlock(Matrix root, float attackSwing, int id, float totalTime, Func<Color, Color> tint, Vector3 emissive)
+    {
+        Color robe = tint(new Color(88, 28, 108));
+        Color darkRobe = tint(new Color(46, 16, 62));
+        Color goldTrim = new(215, 172, 84);
+        Color arcane = new(215, 88, 255);
+
+        // Flowing Pleated Cultist Robe + Waist Sash
+        DrawLit(_robeMesh, Matrix.CreateScale(1.08f, 1.18f, 1.08f) * root, _clothTex, robe, emissive, 14f);
+        DrawLit(_cylinderMesh, Matrix.CreateScale(0.64f, 0.14f, 0.58f) * Matrix.CreateTranslation(0f, 1.06f, 0f) * root, _clothTex, goldTrim, emissive, 22f);
+
+        // Upper Robed Torso + Layered Draped Shoulder Mantle/Cowl
+        DrawLit(_torsoMesh, Matrix.CreateScale(0.76f, 0.64f, 0.72f) * Matrix.CreateTranslation(0f, 1.28f, 0f) * root, _clothTex, robe, emissive, 14f);
+        DrawLit(_pauldronMesh, Matrix.CreateScale(0.86f, 0.50f, 0.80f) * Matrix.CreateTranslation(0f, 1.44f, 0f) * root, _clothTex, darkRobe, emissive, 16f);
+
+        // Deep Pointed Hood + Shadowy Void Face + Glowing Violet Eyes
+        Matrix hood = Matrix.CreateTranslation(0f, 1.72f, 0.02f) * root;
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.44f, 0.46f, 0.48f) * hood, _clothTex, darkRobe, emissive, 12f);
+        DrawLit(_coneMesh, Matrix.CreateScale(0.42f, 0.44f, 0.46f) * Matrix.CreateRotationX(-0.55f) * Matrix.CreateTranslation(0f, 0.16f, -0.18f) * hood, _clothTex, darkRobe, emissive, 12f);
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.28f, 0.30f, 0.24f) * Matrix.CreateTranslation(0f, -0.02f, 0.10f) * hood, _whiteTex, new Color(10, 8, 16));
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.075f) * Matrix.CreateTranslation(-0.07f, 0.01f, 0.21f) * hood, _whiteTex, arcane, new Vector3(0.85f, 0.28f, 1.0f));
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.075f) * Matrix.CreateTranslation(0.07f, 0.01f, 0.21f) * hood, _whiteTex, arcane, new Vector3(0.85f, 0.28f, 1.0f));
+
+        // Sleeved Arms
+        DrawLit(_limbMesh, Matrix.CreateScale(0.24f, 0.56f, 0.24f) * Matrix.CreateRotationX(0.45f) * Matrix.CreateTranslation(-0.42f, 1.18f, 0.12f) * root, _clothTex, robe, emissive);
+        Matrix staffArm = Matrix.CreateRotationX(0.25f + attackSwing * 0.5f) * Matrix.CreateTranslation(0.44f, 1.24f, 0.14f) * root;
+        DrawLit(_limbMesh, Matrix.CreateScale(0.24f, 0.56f, 0.24f) * Matrix.CreateTranslation(0f, -0.18f, 0f) * staffArm, _clothTex, robe, emissive);
+
+        // Gnarled Arcane Staff + Twin Horn Cradle + Levitating Faceted Crystal Orb
+        Matrix staff = Matrix.CreateTranslation(0.06f, -0.12f, 0.16f) * staffArm;
+        DrawLit(_cylinderMesh, Matrix.CreateScale(0.085f, 2.05f, 0.085f) * Matrix.CreateTranslation(0f, 0.22f, 0f) * staff, _metalTex, new Color(78, 62, 54), emissive, 34f);
+        DrawLit(_hornMesh, Matrix.CreateScale(0.45f) * Matrix.CreateTranslation(0f, 1.16f, 0f) * staff, _metalTex, goldTrim, emissive, 68f);
+        DrawLit(_hornMesh, Matrix.CreateScale(-0.45f, 0.45f, 0.45f) * Matrix.CreateTranslation(0f, 1.16f, 0f) * staff, _metalTex, goldTrim, emissive, 68f);
+
+        float orbBob = MathF.Sin(totalTime * 5f + id) * 0.07f;
+        DrawLit(_crystalMesh,
+            Matrix.CreateScale(0.42f) * Matrix.CreateRotationY(totalTime * 2.5f) * Matrix.CreateTranslation(0f, 1.22f + orbBob, 0f) * staff,
+            _whiteTex, arcane, new Vector3(0.82f, 0.26f, 1.0f), 90f);
+    }
+
+    private void DrawAbyssalBrute(Matrix root, float stride, float attackSwing, Func<Color, Color> tint, Vector3 emissive)
+    {
+        Color hide = tint(new Color(175, 160, 165)); // Multiplied with dark magma-veined texture
+        Color iron = tint(new Color(72, 68, 78));
+        Color hornColor = tint(new Color(110, 88, 76));
+        Vector3 magmaEmissive = emissive + new Vector3(0.22f, 0.07f, 0.02f);
+
+        // Massive Muscular Legs + Spiked Iron Greaves
+        void DrawBruteLeg(float sideX, float angle)
+        {
+            Matrix hip = Matrix.CreateRotationX(angle) * Matrix.CreateTranslation(sideX, 0.80f, 0f) * root;
+            DrawLit(_limbMesh, Matrix.CreateScale(0.52f, 0.48f, 0.52f) * Matrix.CreateTranslation(0f, -0.22f, 0f) * hip, _magmaSkinTex, hide, magmaEmissive, 22f);
+            DrawLit(_limbMesh, Matrix.CreateScale(0.44f, 0.44f, 0.44f) * Matrix.CreateTranslation(0f, -0.58f, 0.04f) * hip, _metalTex, iron, emissive, 48f);
+        }
+
+        DrawBruteLeg(-0.30f, stride * 0.8f);
+        DrawBruteLeg(0.30f, -stride * 0.8f);
+
+        // Hunched Hulking Torso (pitched forward slightly for menacing silhouette)
+        Matrix torso = Matrix.CreateRotationX(0.18f) * Matrix.CreateTranslation(0f, 1.18f, 0.06f) * root;
+        DrawLit(_torsoMesh, Matrix.CreateScale(1.48f, 1.10f, 1.32f) * torso, _magmaSkinTex, hide, magmaEmissive, 28f);
+        // Iron war-belt
+        DrawLit(_cylinderMesh, Matrix.CreateScale(0.92f, 0.22f, 0.72f) * Matrix.CreateTranslation(0f, -0.36f, 0f) * torso, _metalTex, iron, emissive, 54f);
+        // Dorsal obsidian spikes along hunched back
+        DrawLit(_crystalMesh, Matrix.CreateScale(0.42f, 0.48f, 0.42f) * Matrix.CreateRotationX(-0.65f) * Matrix.CreateTranslation(-0.22f, 0.36f, -0.32f) * torso, _metalTex, iron, magmaEmissive);
+        DrawLit(_crystalMesh, Matrix.CreateScale(0.42f, 0.48f, 0.42f) * Matrix.CreateRotationX(-0.65f) * Matrix.CreateTranslation(0.22f, 0.36f, -0.32f) * torso, _metalTex, iron, magmaEmissive);
+
+        // Fierce Horned Demon Head
+        Matrix head = Matrix.CreateTranslation(0f, 0.62f, 0.26f) * torso;
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.52f, 0.48f, 0.54f) * head, _magmaSkinTex, hide, magmaEmissive, 24f);
+        DrawLit(_boxMesh, Matrix.CreateScale(0.34f, 0.16f, 0.24f) * Matrix.CreateTranslation(0f, -0.14f, 0.14f) * head, _magmaSkinTex, hide, magmaEmissive);
+        // Glowing molten eyes
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.09f) * Matrix.CreateTranslation(-0.11f, 0.04f, 0.24f) * head, _whiteTex, new Color(255, 168, 48), new Vector3(1.0f, 0.48f, 0.10f));
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.09f) * Matrix.CreateTranslation(0.11f, 0.04f, 0.24f) * head, _whiteTex, new Color(255, 168, 48), new Vector3(1.0f, 0.48f, 0.10f));
+        // Sweeping Twin Curved Demon Horns
+        DrawLit(_hornMesh, Matrix.CreateScale(0.95f) * Matrix.CreateRotationZ(-0.22f) * Matrix.CreateTranslation(0.18f, 0.12f, 0.02f) * head, _boneTex, hornColor, emissive, 34f);
+        DrawLit(_hornMesh, Matrix.CreateScale(-0.95f, 0.95f, 0.95f) * Matrix.CreateRotationZ(0.22f) * Matrix.CreateTranslation(-0.18f, 0.12f, 0.02f) * head, _boneTex, hornColor, emissive, 34f);
+
+        // Massive Muscular Arms + Iron Wrist Shackles + Flanged Obsidian War-Maul
+        Matrix leftArm = Matrix.CreateRotationX(0.22f - stride * 0.4f) * Matrix.CreateTranslation(-0.74f, 0.34f, 0.06f) * torso;
+        DrawLit(_limbMesh, Matrix.CreateScale(0.46f, 0.52f, 0.46f) * Matrix.CreateTranslation(0f, -0.22f, 0f) * leftArm, _magmaSkinTex, hide, magmaEmissive);
+        DrawLit(_limbMesh, Matrix.CreateScale(0.40f, 0.48f, 0.40f) * Matrix.CreateTranslation(0f, -0.62f, 0.06f) * leftArm, _metalTex, iron, emissive, 54f);
+
+        Matrix rightArm = Matrix.CreateRotationX(0.28f + attackSwing) * Matrix.CreateTranslation(0.74f, 0.34f, 0.08f) * torso;
+        DrawLit(_limbMesh, Matrix.CreateScale(0.46f, 0.52f, 0.46f) * Matrix.CreateTranslation(0f, -0.22f, 0f) * rightArm, _magmaSkinTex, hide, magmaEmissive);
+        DrawLit(_limbMesh, Matrix.CreateScale(0.40f, 0.48f, 0.40f) * Matrix.CreateTranslation(0f, -0.62f, 0.06f) * rightArm, _metalTex, iron, emissive, 54f);
+
+        Matrix maul = Matrix.CreateRotationX(0.42f) * Matrix.CreateTranslation(0f, -0.78f, 0.14f) * rightArm;
+        DrawLit(_cylinderMesh, Matrix.CreateScale(0.14f, 1.72f, 0.14f) * Matrix.CreateTranslation(0f, 0.48f, 0f) * maul, _metalTex, iron, emissive, 52f);
+        DrawLit(_boxMesh, Matrix.CreateScale(0.56f, 0.54f, 0.56f) * Matrix.CreateTranslation(0f, 1.38f, 0f) * maul, _magmaSkinTex, hide, new Vector3(0.55f, 0.18f, 0.05f), 40f);
+        DrawLit(_crystalMesh, Matrix.CreateScale(0.45f, 0.45f, 0.45f) * Matrix.CreateTranslation(0f, 1.62f, 0f) * maul, _metalTex, iron, new Vector3(0.45f, 0.14f, 0.04f));
+    }
+
+    private void DrawCryptWardenBoss(Matrix root, float stride, float attackSwing, float totalTime, Func<Color, Color> tint, Vector3 emissive)
+    {
+        Color plate = tint(new Color(66, 62, 82));
+        Color gold = tint(new Color(235, 184, 78));
+        Color crimsonCloth = tint(new Color(132, 22, 32));
+        Color skullBone = tint(new Color(224, 214, 196));
+        Color bladeGlow = new(255, 78, 48);
+
+        // Pleated Royal Battle-Skirt over armored boots
+        DrawLit(_robeMesh, Matrix.CreateScale(1.18f, 1.12f, 1.12f) * root, _clothTex, crimsonCloth, emissive, 14f);
+        DrawLit(_limbMesh, Matrix.CreateScale(0.32f, 0.52f, 0.32f) * Matrix.CreateRotationX(stride * 0.6f) * Matrix.CreateTranslation(-0.24f, 0.38f, 0.06f) * root, _metalTex, plate, emissive, 64f);
+        DrawLit(_limbMesh, Matrix.CreateScale(0.32f, 0.52f, 0.32f) * Matrix.CreateRotationX(-stride * 0.6f) * Matrix.CreateTranslation(0.24f, 0.38f, 0.06f) * root, _metalTex, plate, emissive, 64f);
+
+        // Towering Sculpted Dread-Plate Cuirass + Gilded Chest Emblem
+        Matrix upper = Matrix.CreateTranslation(0f, 1.06f, 0f) * root;
+        DrawLit(_torsoMesh, Matrix.CreateScale(1.24f, 1.04f, 1.12f) * Matrix.CreateTranslation(0f, 0.38f, 0f) * upper, _metalTex, plate, emissive, 80f);
+        DrawLit(_crystalMesh, Matrix.CreateScale(0.48f, 0.36f, 0.18f) * Matrix.CreateTranslation(0f, 0.34f, 0.36f) * upper, _whiteTex, bladeGlow, new Vector3(0.95f, 0.25f, 0.12f), 90f);
+
+        // Massive Tiered Spiked Pauldrons
+        DrawLit(_pauldronMesh, Matrix.CreateScale(0.82f, 0.70f, 0.82f) * Matrix.CreateRotationZ(0.38f) * Matrix.CreateTranslation(-0.68f, 0.76f, 0f) * upper, _metalTex, plate, emissive, 82f);
+        DrawLit(_pauldronMesh, Matrix.CreateScale(0.82f, 0.70f, 0.82f) * Matrix.CreateRotationZ(-0.38f) * Matrix.CreateTranslation(0.68f, 0.76f, 0f) * upper, _metalTex, plate, emissive, 82f);
+        DrawLit(_hornMesh, Matrix.CreateScale(0.75f) * Matrix.CreateRotationZ(-0.4f) * Matrix.CreateTranslation(0.76f, 0.86f, 0f) * upper, _metalTex, gold, emissive, 88f);
+        DrawLit(_hornMesh, Matrix.CreateScale(-0.75f, 0.75f, 0.75f) * Matrix.CreateRotationZ(0.4f) * Matrix.CreateTranslation(-0.76f, 0.86f, 0f) * upper, _metalTex, gold, emissive, 88f);
+
+        // Dread Skull-Helm + Gilded Spiked Crown + Burning Crimson Eyes
+        Matrix head = Matrix.CreateTranslation(0f, 1.14f, 0.04f) * upper;
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.48f, 0.54f, 0.50f) * head, _boneTex, skullBone, emissive, 32f);
+        DrawLit(_boxMesh, Matrix.CreateScale(0.30f, 0.18f, 0.24f) * Matrix.CreateTranslation(0f, -0.18f, 0.08f) * head, _boneTex, skullBone, emissive, 26f);
+        DrawLit(_crownMesh, Matrix.CreateScale(0.85f) * Matrix.CreateTranslation(0f, 0.14f, 0f) * head, _metalTex, gold, new Vector3(0.42f, 0.28f, 0.06f), 92f);
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.095f) * Matrix.CreateTranslation(-0.10f, 0.02f, 0.22f) * head, _whiteTex, bladeGlow, new Vector3(1.0f, 0.24f, 0.14f));
+        DrawLit(_sphereMesh, Matrix.CreateScale(0.095f) * Matrix.CreateTranslation(0.10f, 0.02f, 0.22f) * head, _whiteTex, bladeGlow, new Vector3(1.0f, 0.24f, 0.14f));
+
+        // Billowing Tattered Royal Mantle
+        float capeWave = MathF.Sin(totalTime * 3.2f) * 0.10f;
+        Matrix cape = Matrix.CreateRotationX(-(0.28f + capeWave)) * Matrix.CreateTranslation(0f, 0.74f, -0.34f) * upper;
+        DrawLit(_boxMesh, Matrix.CreateScale(1.08f, 1.25f, 0.06f) * Matrix.CreateTranslation(0f, -0.62f, 0f) * cape, _clothTex, crimsonCloth, emissive, 14f);
+
+        // Left Armored Arm
+        Matrix leftArm = Matrix.CreateRotationX(0.30f) * Matrix.CreateTranslation(-0.68f, 0.58f, 0.06f) * upper;
+        DrawLit(_limbMesh, Matrix.CreateScale(0.34f, 0.68f, 0.34f) * Matrix.CreateTranslation(0f, -0.30f, 0f) * leftArm, _metalTex, plate, emissive, 74f);
+
+        // Right Arm + Giant Runic Executioner Greatsword
+        Matrix rightArm = Matrix.CreateRotationX(0.32f + attackSwing) * Matrix.CreateTranslation(0.68f, 0.58f, 0.10f) * upper;
+        DrawLit(_limbMesh, Matrix.CreateScale(0.34f, 0.68f, 0.34f) * Matrix.CreateTranslation(0f, -0.30f, 0f) * rightArm, _metalTex, plate, emissive, 74f);
+
+        Matrix sword = Matrix.CreateScale(1.38f) * Matrix.CreateRotationX(0.32f) * Matrix.CreateTranslation(0f, -0.64f, 0.12f) * rightArm;
+        DrawLit(_boxMesh, Matrix.CreateScale(0.68f, 0.10f, 0.12f) * Matrix.CreateTranslation(0f, 0.14f, 0f) * sword, _metalTex, gold, new Vector3(0.35f, 0.22f, 0.05f), 88f);
+        DrawLit(_greatswordBladeMesh, Matrix.CreateTranslation(0f, 0.16f, 0f) * sword, _metalTex, bladeGlow, new Vector3(0.88f, 0.22f, 0.12f), 96f);
     }
 
     private void DrawLootModels(CombatSystem combat, float totalTime)
     {
         foreach (var drop in combat.LootDrops)
         {
-            float hover = drop.Landed ? MathF.Sin(totalTime * 3.4f + drop.Position.X) * 0.12f + 0.34f : 0.25f;
+            float hover = drop.Landed ? MathF.Sin(totalTime * 3.4f + drop.Position.X) * 0.12f + 0.36f : 0.26f;
             float spin = totalTime * 1.9f + drop.Position.Z;
             Color c = drop.Item.RarityColor;
 
-            Matrix world = Matrix.CreateScale(0.52f, 0.38f, 0.38f)
-                * Matrix.CreateRotationY(spin)
-                * Matrix.CreateTranslation(drop.Position + Vector3.Up * hover);
+            Matrix world = Matrix.CreateRotationY(spin) * Matrix.CreateTranslation(drop.Position + Vector3.Up * hover);
 
-            DrawLit(_boxMesh, world, _metalTex, c, c.ToVector3() * 0.45f, 72f);
+            switch (drop.Item.Slot)
+            {
+                case EquipSlot.Weapon:
+                    DrawLit(_greatswordBladeMesh, Matrix.CreateScale(0.55f) * Matrix.CreateRotationZ(0.65f) * world, _metalTex, c, c.ToVector3() * 0.45f, 88f);
+                    break;
+                case EquipSlot.Armor:
+                    DrawLit(_torsoMesh, Matrix.CreateScale(0.52f) * world, _metalTex, c, c.ToVector3() * 0.42f, 76f);
+                    break;
+                default:
+                    DrawLit(_crystalMesh, Matrix.CreateScale(0.58f) * world, _whiteTex, c, c.ToVector3() * 0.60f, 92f);
+                    break;
+            }
         }
     }
 
@@ -486,7 +671,7 @@ public sealed class WorldRenderer : IDisposable
                 * Matrix.CreateRotationY(totalTime * 3.2f)
                 * Matrix.CreateTranslation(m.CurrentPosition);
 
-            DrawLit(_sphereMesh, world, _wallTex, new Color(255, 118, 36), new Vector3(1.0f, 0.45f, 0.12f), 20f);
+            DrawLit(_sphereMesh, world, _magmaSkinTex, new Color(255, 138, 52), new Vector3(1.0f, 0.45f, 0.12f), 20f);
         }
     }
 
@@ -513,10 +698,7 @@ public sealed class WorldRenderer : IDisposable
             float progress = Math.Clamp(z.Elapsed / z.Duration, 0f, 1f);
             float y = map.GetGroundHeight(z.Position.X, z.Position.Z) + 0.08f;
 
-            // Outer boundary ring
             DrawUnlit(_ringMesh, Matrix.CreateScale(z.Radius) * Matrix.CreateTranslation(z.Position.X, y, z.Position.Z), _whiteTex, z.Color, 0.85f);
-
-            // Inner expanding fill disc showing exact detonation timing
             DrawUnlit(_quadDiscMesh,
                 Matrix.CreateScale(z.Radius * progress, 1f, z.Radius * progress) * Matrix.CreateTranslation(z.Position.X, y - 0.02f, z.Position.Z),
                 _radialGlowTex, z.Color, 0.36f + progress * 0.25f);
@@ -536,12 +718,10 @@ public sealed class WorldRenderer : IDisposable
         {
             float pulse = 0.85f + MathF.Sin(totalTime * 13f + b.Position.X) * 0.15f;
 
-            // Warm torchlight pool on dungeon floor around brazier
             DrawUnlit(_quadDiscMesh,
                 Matrix.CreateScale(4.4f * pulse, 1f, 4.4f * pulse) * Matrix.CreateTranslation(b.Position.X, b.Position.Y + 0.06f, b.Position.Z),
                 _radialGlowTex, new Color(255, 138, 48), 0.34f);
 
-            // Layered 3D flickering flame cones
             DrawUnlit(_coneMesh,
                 Matrix.CreateScale(0.75f * pulse, 1.45f * pulse, 0.75f * pulse) * Matrix.CreateTranslation(b.Position + Vector3.Up * 1.95f),
                 _whiteTex, new Color(255, 110, 28), 0.72f);
@@ -553,12 +733,10 @@ public sealed class WorldRenderer : IDisposable
 
     private void DrawHeroAuraAndSelection(CombatSystem combat, float totalTime)
     {
-        // Subtle player hero ground ring
         DrawUnlit(_ringMesh,
             Matrix.CreateScale(0.95f) * Matrix.CreateTranslation(combat.Player.Position + Vector3.Up * 0.07f),
             _whiteTex, new Color(110, 195, 255), 0.42f);
 
-        // Elite / Boss pulsing ground auras
         foreach (var e in combat.Enemies)
         {
             if (e.IsDead) continue;
@@ -583,7 +761,6 @@ public sealed class WorldRenderer : IDisposable
 
     private void DrawCombatEffects(CombatSystem combat, float totalTime)
     {
-        // 3D Crescent Sword Slash Arcs
         foreach (var slash in combat.SlashArcs)
         {
             float t = slash.Elapsed / slash.Duration;
@@ -594,7 +771,6 @@ public sealed class WorldRenderer : IDisposable
             DrawUnlit(_slashMesh, world, _whiteTex, slash.Color, (1f - t) * 0.88f);
         }
 
-        // Frost Nova Expanding 3D Ring + Crystal Spikes
         foreach (var nova in combat.FrostRings)
         {
             float t = nova.Elapsed / nova.Duration;
@@ -614,7 +790,6 @@ public sealed class WorldRenderer : IDisposable
             }
         }
 
-        // Glowing 3D Projectiles
         foreach (var proj in combat.Projectiles)
         {
             float pulse = 0.85f + MathF.Sin(totalTime * 18f) * 0.15f;
@@ -640,12 +815,10 @@ public sealed class WorldRenderer : IDisposable
             float beamWidth = drop.Item.Rarity == ItemRarity.Legendary ? 1.55f : 1.0f;
             float pulse = 0.85f + MathF.Sin(totalTime * 4.5f + drop.Position.X) * 0.15f;
 
-            // Ground glow pool
             DrawUnlit(_quadDiscMesh,
                 Matrix.CreateScale(1.15f * beamWidth, 1f, 1.15f * beamWidth) * Matrix.CreateTranslation(drop.Position.X, drop.GroundY + 0.06f, drop.Position.Z),
                 _radialGlowTex, c, 0.55f * pulse);
 
-            // Vertical Diablo-style light pillar
             DrawUnlit(_beamCylinderMesh,
                 Matrix.CreateScale(beamWidth, beamHeight, beamWidth) * Matrix.CreateTranslation(drop.Position.X, drop.GroundY + beamHeight * 0.5f, drop.Position.Z),
                 _whiteTex, c, (drop.Item.Rarity == ItemRarity.Legendary ? 0.52f : 0.34f) * pulse);
@@ -706,11 +879,23 @@ public sealed class WorldRenderer : IDisposable
         _beamCylinderMesh.Dispose();
         _quadDiscMesh.Dispose();
 
+        _torsoMesh.Dispose();
+        _limbMesh.Dispose();
+        _robeMesh.Dispose();
+        _pauldronMesh.Dispose();
+        _hornMesh.Dispose();
+        _greatswordBladeMesh.Dispose();
+        _kiteShieldMesh.Dispose();
+        _crownMesh.Dispose();
+
         _whiteTex.Dispose();
         _floorTex.Dispose();
         _wallTex.Dispose();
         _runeTex.Dispose();
         _metalTex.Dispose();
+        _clothTex.Dispose();
+        _boneTex.Dispose();
+        _magmaSkinTex.Dispose();
         _radialGlowTex.Dispose();
     }
 }

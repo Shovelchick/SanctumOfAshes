@@ -177,7 +177,75 @@ public static class ProceduralTextureFactory
         return tex;
     }
 
-    public static Texture2D CreateMetalArmor(GraphicsDevice device, int size = 128)
+    public static Texture2D CreateMetalArmor(GraphicsDevice device, int size = 256)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            bool trimBand = y < 14 || y > size - 14;
+            for (int x = 0; x < size; x++)
+            {
+                float hammered = ValueNoise(x * 0.11f, y * 0.11f);
+                float streak = ValueNoise(x * 0.05f, y * 0.45f);
+                float scratch = ValueNoise(x * 0.62f + y * 0.25f, y * 0.12f);
+                float tone = 152f + (hammered - 0.5f) * 34f + (streak - 0.5f) * 42f + (scratch > 0.78f ? 28f : 0f);
+
+                if (trimBand)
+                {
+                    tone -= 16f;
+                    int rx = x % 32 - 16;
+                    int ry = (y < 14 ? y : y - (size - 14)) - 7;
+                    if (rx * rx + ry * ry < 9)
+                    {
+                        tone += 48f;
+                    }
+                }
+
+                byte v = (byte)Math.Clamp(tone, 62f, 248f);
+                data[y * size + x] = new Color(v, v, (byte)Math.Clamp(v + 10, 0, 255));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateClothFabric(GraphicsDevice device, int size = 256)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            float hemFade = y > size - 26 ? 1f - (y - (size - 26)) / 26f * 0.35f : 1f;
+            bool goldTrim = y >= size - 24 && y <= size - 18;
+
+            for (int x = 0; x < size; x++)
+            {
+                float weave = ((x + y) % 2 == 0 ? 1f : -1f) * 6f;
+                float fold = MathF.Sin(x * 0.18f + ValueNoise(x * 0.05f, y * 0.05f) * 2f) * 18f;
+                float grit = (ValueNoise(x * 0.22f, y * 0.22f) - 0.5f) * 24f;
+                float tone = (168f + weave + fold + grit) * hemFade;
+
+                if (goldTrim)
+                {
+                    data[y * size + x] = new Color(225, 186, 98);
+                }
+                else
+                {
+                    byte v = (byte)Math.Clamp(tone, 64f, 235f);
+                    data[y * size + x] = new Color(v, (byte)(v * 0.96f), (byte)(v * 0.96f));
+                }
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateAgedBone(GraphicsDevice device, int size = 256)
     {
         var tex = new Texture2D(device, size, size);
         var data = new Color[size * size];
@@ -186,11 +254,49 @@ public static class ProceduralTextureFactory
         {
             for (int x = 0; x < size; x++)
             {
-                float streak = ValueNoise(x * 0.06f, y * 0.55f);
-                float grit = ValueNoise(x * 0.35f, y * 0.35f);
-                float tone = 165f + (streak - 0.5f) * 48f + (grit - 0.5f) * 26f;
-                byte v = (byte)Math.Clamp(tone, 80f, 245f);
-                data[y * size + x] = new Color(v, v, (byte)Math.Clamp(v + 8, 0, 255));
+                float grain = ValueNoise(x * 0.08f, y * 0.36f);
+                float mottling = ValueNoise(x * 0.14f + 11f, y * 0.14f + 7f);
+                float crack = MathF.Abs(ValueNoise(x * 0.19f + 3f, y * 0.19f + 17f) - 0.5f);
+
+                float tone = 192f + (grain - 0.5f) * 32f + (mottling - 0.5f) * 38f;
+                if (crack < 0.022f)
+                {
+                    tone *= 0.55f;
+                }
+
+                data[y * size + x] = new Color(
+                    (byte)Math.Clamp(tone * 1.02f, 55f, 245f),
+                    (byte)Math.Clamp(tone * 0.97f, 50f, 235f),
+                    (byte)Math.Clamp(tone * 0.85f, 45f, 212f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateDemonMagmaSkin(GraphicsDevice device, int size = 256)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float scaleNoise = ValueNoise(x * 0.18f, y * 0.18f);
+                float ridge = MathF.Abs(ValueNoise(x * 0.09f + 5f, y * 0.09f + 13f) - 0.5f);
+                float vein = Math.Clamp(1f - ridge / 0.075f, 0f, 1f);
+
+                float rock = 48f + scaleNoise * 38f;
+                float r = MathHelper.Lerp(rock * 1.05f, 255f, vein * vein);
+                float g = MathHelper.Lerp(rock * 0.88f, 118f, vein * vein);
+                float b = MathHelper.Lerp(rock * 0.96f, 28f, vein * vein);
+
+                data[y * size + x] = new Color(
+                    (byte)Math.Clamp(r, 0f, 255f),
+                    (byte)Math.Clamp(g, 0f, 255f),
+                    (byte)Math.Clamp(b, 0f, 255f));
             }
         }
 

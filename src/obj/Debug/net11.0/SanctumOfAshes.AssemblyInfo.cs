@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("SanctumOfAshes")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("0.0.1.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("0.0.1+9a8978256a6d1dd6f1adcbdd69ea0552193a6812")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("0.0.1+dad614d04c67a8b3d57bda6f814ea613016283f7")]
 [assembly: System.Reflection.AssemblyProductAttribute("SanctumOfAshes")]
 [assembly: System.Reflection.AssemblyTitleAttribute("SanctumOfAshes")]
 [assembly: System.Reflection.AssemblyVersionAttribute("0.0.1.0")]
