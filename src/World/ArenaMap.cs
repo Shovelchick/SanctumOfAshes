@@ -26,7 +26,7 @@ public readonly record struct WallSegment(Vector3 Center, Vector3 Size, bool IsT
 public readonly record struct CratesProp(Vector3 Position, float Yaw, float Scale);
 public readonly record struct BuildingProp(Vector3 Position, Vector3 Size, float Yaw, Color WallTint, Color RoofTint, Color WindowGlow, string Label);
 public readonly record struct TreeProp(Vector3 Position, float Scale, float Yaw, bool Dead);
-public readonly record struct RoadSegment(Vector3 Center, Vector3 Size, Color Tint);
+public readonly record struct RoadSegment(Vector3 Center, Vector3 Size, Color Tint, bool IsDirt = false);
 public readonly record struct TownNpc(string Name, string Role, TownNpcKind Kind, Vector3 Position, float FacingYaw, Color CloakColor, Color AccentColor);
 public readonly record struct EncounterCamp(
     Vector3 Center,
@@ -230,8 +230,8 @@ public sealed class ArenaMap
         _roads.Add(new RoadSegment(new Vector3(0f, 0.02f, -49f), new Vector3(6.2f, 1f, 52f), stoneRoad));
 
         // East trail into Whispering Woods
-        _roads.Add(new RoadSegment(new Vector3(52f, 0.02f, 0f), new Vector3(58f, 1f, 5.4f), dirtRoad));
-        _roads.Add(new RoadSegment(new Vector3(68f, 0.02f, 14f), new Vector3(5.0f, 1f, 28f), dirtRoad));
+        _roads.Add(new RoadSegment(new Vector3(52f, 0.02f, 0f), new Vector3(58f, 1f, 5.4f), dirtRoad, IsDirt: true));
+        _roads.Add(new RoadSegment(new Vector3(68f, 0.02f, 14f), new Vector3(5.0f, 1f, 28f), dirtRoad, IsDirt: true));
 
         // West causeway into Sunken Graveyard
         _roads.Add(new RoadSegment(new Vector3(-52f, 0.02f, 0f), new Vector3(58f, 1f, 5.4f), stoneRoad));

@@ -54,3 +54,11 @@
 /Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Debug/net11.0/Assets/Fancy/roof.png
 /Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Debug/net11.0/Assets/Fancy/leather.png
 /Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Debug/net11.0/Assets/Fancy/skin.png
+/Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Debug/net11.0/Assets/Fancy/dirt_road.png
+/Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Debug/net11.0/Assets/Fancy/road.png
+/Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Debug/net11.0/Assets/Fancy/door.png
+/Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Debug/net11.0/Assets/Fancy/flame.png
+/Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Debug/net11.0/Assets/Fancy/flame_alt.png
+/Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Debug/net11.0/Assets/Fancy/window.png
+/Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Debug/net11.0/Assets/Fancy/grass_ground.png
+/Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Debug/net11.0/Assets/Fancy/grass_tuft.png

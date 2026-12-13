@@ -390,6 +390,113 @@ public static class ProceduralMeshFactory
         return new MeshData(device, verts, indices);
     }
 
+    /// <summary>
+    /// Grounded vertical billboard quad centered on X (-width/2..+width/2) rising from Y = 0 to Y = height.
+    /// </summary>
+    public static MeshData CreateVerticalQuad(GraphicsDevice device, float width = 1f, float height = 1f)
+    {
+        float hw = width * 0.5f;
+        var verts = new[]
+        {
+            new VertexPositionNormalTexture(new Vector3(-hw, 0f, 0f), Vector3.Backward, new Vector2(0f, 1f)),
+            new VertexPositionNormalTexture(new Vector3(hw, 0f, 0f), Vector3.Backward, new Vector2(1f, 1f)),
+            new VertexPositionNormalTexture(new Vector3(hw, height, 0f), Vector3.Backward, new Vector2(1f, 0f)),
+            new VertexPositionNormalTexture(new Vector3(-hw, height, 0f), Vector3.Backward, new Vector2(0f, 0f)),
+        };
+        int[] indices = [0, 2, 1, 0, 3, 2];
+        return new MeshData(device, verts, indices);
+    }
+
+    /// <summary>
+    /// Grounded 3-plane crossed grass clump (0°, 60°, 120°) anchored at Y = 0 rising to Y = height,
+    /// using upward terrain-matched normals so blades blend smoothly with the grass ground.
+    /// </summary>
+    public static MeshData CreateGrassTuft(GraphicsDevice device, float width = 1f, float height = 1f)
+    {
+        var verts = new List<VertexPositionNormalTexture>(12);
+        var indices = new List<int>(18);
+        float hw = width * 0.5f;
+
+        for (int i = 0; i < 3; i++)
+        {
+            float angle = i * (MathF.PI / 3f);
+            float dx = MathF.Cos(angle) * hw;
+            float dz = MathF.Sin(angle) * hw;
+            int s = verts.Count;
+
+            verts.Add(new VertexPositionNormalTexture(new Vector3(-dx, 0f, -dz), Vector3.Up, new Vector2(0f, 1f)));
+            verts.Add(new VertexPositionNormalTexture(new Vector3(dx, 0f, dz), Vector3.Up, new Vector2(1f, 1f)));
+            verts.Add(new VertexPositionNormalTexture(new Vector3(dx, height, dz), Vector3.Up, new Vector2(1f, 0f)));
+            verts.Add(new VertexPositionNormalTexture(new Vector3(-dx, height, -dz), Vector3.Up, new Vector2(0f, 0f)));
+            indices.AddRange([s, s + 2, s + 1, s, s + 3, s + 2]);
+        }
+
+        return new MeshData(device, [.. verts], [.. indices]);
+    }
+
+    /// <summary>
+    /// Builds a normalized 1x1 tileable 3D road bay (X: -0.5..+0.5 road width, Z: -0.5..+0.5 road length)
+    /// with 1:1 UVs (U across width, V along length), a gentle cambered roadbed crown, and optional
+    /// chamfered 3D stone curbstones flanking the outer margins.
+    /// </summary>
+    public static MeshData CreateRoadSegmentTile(GraphicsDevice device, bool withStoneCurbs)
+    {
+        var verts = new List<VertexPositionNormalTexture>(64);
+        var indices = new List<int>(96);
+
+        // Cross-section profile points (x, y) from left (-0.5) to right (+0.5)
+        (float x, float y)[] profile = withStoneCurbs
+            ? [
+                (-0.500f, 0.000f),
+                (-0.492f, 0.068f),
+                (-0.440f, 0.068f),
+                (-0.430f, 0.026f),
+                (-0.240f, 0.032f),
+                ( 0.000f, 0.038f),
+                ( 0.240f, 0.032f),
+                ( 0.430f, 0.026f),
+                ( 0.440f, 0.068f),
+                ( 0.492f, 0.068f),
+                ( 0.500f, 0.000f),
+            ]
+            : [
+                (-0.500f, 0.000f),
+                (-0.420f, 0.018f),
+                (-0.220f, 0.024f),
+                ( 0.000f, 0.030f),
+                ( 0.220f, 0.024f),
+                ( 0.420f, 0.018f),
+                ( 0.500f, 0.000f),
+            ];
+
+        for (int i = 0; i < profile.Length - 1; i++)
+        {
+            var (x0, y0) = profile[i];
+            var (x1, y1) = profile[i + 1];
+
+            Vector3 p0 = new(x0, y0, 0.5f);
+            Vector3 p1 = new(x1, y1, 0.5f);
+            Vector3 p2 = new(x1, y1, -0.5f);
+            Vector3 p3 = new(x0, y0, -0.5f);
+
+            Vector3 cross = Vector3.Cross(p2 - p0, p1 - p0);
+            Vector3 normal = cross.LengthSquared() > 1e-10f ? Vector3.Normalize(cross) : Vector3.Up;
+
+            float u0 = x0 + 0.5f;
+            float u1 = x1 + 0.5f;
+
+            int s = verts.Count;
+            verts.Add(new VertexPositionNormalTexture(p0, normal, new Vector2(u0, 1f)));
+            verts.Add(new VertexPositionNormalTexture(p1, normal, new Vector2(u1, 1f)));
+            verts.Add(new VertexPositionNormalTexture(p2, normal, new Vector2(u1, 0f)));
+            verts.Add(new VertexPositionNormalTexture(p3, normal, new Vector2(u0, 0f)));
+            // Clockwise front-facing winding when viewed from +Y
+            indices.AddRange([s, s + 2, s + 1, s, s + 3, s + 2]);
+        }
+
+        return new MeshData(device, [.. verts], [.. indices]);
+    }
+
     public static MeshData CreateCylinder(GraphicsDevice device, float bottomRadius, float topRadius, float height, int segments = 16, bool capped = true)
     {
         var verts = new List<VertexPositionNormalTexture>();
@@ -1144,6 +1251,303 @@ public static class ProceduralMeshFactory
                 float jawFlare = MathF.Exp(-(MathF.Pow(absX - 0.68f, 2f) / 0.055f + MathF.Pow(ny + 0.24f, 2f) / 0.055f));
                 x += MathF.Sign(nx) * front * jawFlare * 0.042f;
             }
+
+            return new Vector3(x, y, z);
+        });
+    }
+
+    /// <summary>
+    /// Sculpted medieval Gothic plate cuirass torso facing +Z:
+    /// broad forged pectoral plates, central sternum keel ridge, tapered wasp-waist,
+    /// subtle abdominal lames, flared hip fauld rim, and contoured shoulder blades in back.
+    /// </summary>
+    public static MeshData CreateCuirassTorso(GraphicsDevice device, int slices = 24, int stacks = 18)
+    {
+        return BuildSculptedHeadMesh(device, slices, stacks, static (nx, ny, nz) =>
+        {
+            float absX = MathF.Abs(nx);
+            float y = ny * 0.50f;
+
+            float chestCurve = MathF.Exp(-MathF.Pow((ny - 0.32f) / 0.52f, 2f));
+            float hipFlare = MathF.Exp(-MathF.Pow((ny + 0.78f) / 0.28f, 2f));
+            float waistPinch = MathF.Exp(-MathF.Pow((ny + 0.38f) / 0.32f, 2f));
+
+            float rx = 0.34f + chestCurve * 0.16f + hipFlare * 0.06f - waistPinch * 0.06f;
+            float rz = 0.23f + chestCurve * 0.10f + hipFlare * 0.03f - waistPinch * 0.04f;
+
+            float x = nx * rx;
+            float z = nz * rz;
+
+            // Front breastplate keel ridge & sculpted pectoral bevels (+Z)
+            if (nz > 0.08f)
+            {
+                float front = (nz - 0.08f) / 0.92f;
+                float keel = MathF.Exp(-MathF.Pow(absX / 0.22f, 2f)) * MathF.Exp(-MathF.Pow((ny - 0.18f) / 0.58f, 2f));
+                z += front * keel * 0.055f;
+
+                float pec = MathF.Exp(-(MathF.Pow(absX - 0.44f, 2f) / 0.09f + MathF.Pow(ny - 0.32f, 2f) / 0.07f));
+                z += front * pec * 0.028f;
+
+                if (ny < -0.15f && ny > -0.82f)
+                {
+                    float lame = MathF.Sin(ny * 26f) * 0.008f;
+                    z += front * lame;
+                }
+            }
+
+            // Sculpted backplate shoulder blades & central spine channel (-Z)
+            if (nz < -0.10f)
+            {
+                float back = (-nz - 0.10f) / 0.90f;
+                float scapula = MathF.Exp(-(MathF.Pow(absX - 0.42f, 2f) / 0.08f + MathF.Pow(ny - 0.30f, 2f) / 0.09f));
+                z -= back * scapula * 0.024f;
+                float spineGroove = MathF.Exp(-MathF.Pow(absX / 0.14f, 2f)) * (1f - MathF.Abs(ny));
+                z += back * spineGroove * 0.015f;
+            }
+
+            return new Vector3(x, y, z);
+        });
+    }
+
+    /// <summary>
+    /// Sculpted anatomical human head facing +Z for Town NPCs:
+    /// natural cranium, brow ridge, recessed eye sockets, defined nose bridge and tip,
+    /// cheekbones, tapered jawline and chin, and subtle ears.
+    /// </summary>
+    public static MeshData CreateHumanHead(GraphicsDevice device, int slices = 24, int stacks = 18)
+    {
+        return BuildSculptedHeadMesh(device, slices, stacks, static (nx, ny, nz) =>
+        {
+            float absX = MathF.Abs(nx);
+            float x = nx * 0.175f;
+            float y = ny * 0.225f;
+            float z = nz * 0.200f;
+
+            // Fuller back cranium
+            if (nz < 0f && ny > -0.20f)
+            {
+                z -= (-nz) * Math.Clamp((ny + 0.20f) / 1.20f, 0f, 1f) * 0.028f;
+            }
+
+            // Taper lower face into realistic jawline and chin
+            if (ny < -0.05f)
+            {
+                float low = Math.Clamp((-ny - 0.05f) / 0.95f, 0f, 1f);
+                x *= MathHelper.Lerp(1f, 0.62f, MathF.Pow(low, 0.9f));
+                if (nz > 0.10f)
+                {
+                    float chin = MathF.Exp(-(absX * absX / 0.09f + MathF.Pow(ny + 0.72f, 2f) / 0.05f));
+                    z += chin * 0.032f;
+                }
+                else
+                {
+                    float back = Math.Clamp((0.10f - nz) / 1.10f, 0f, 1f);
+                    y += back * low * 0.045f;
+                }
+            }
+
+            // Facial features on front (+Z)
+            if (nz > 0.15f)
+            {
+                float front = (nz - 0.15f) / 0.85f;
+
+                float brow = MathF.Exp(-MathF.Pow((ny - 0.22f) / 0.10f, 2f)) * MathF.Max(0f, 1f - MathF.Pow(absX / 0.78f, 2f));
+                z += front * brow * 0.022f;
+
+                float dxEye = absX - 0.34f;
+                float dyEye = ny - 0.06f;
+                float eyeSocket = MathF.Exp(-(dxEye * dxEye / 0.035f + dyEye * dyEye / 0.022f));
+                z -= front * eyeSocket * 0.026f;
+
+                float nose = MathF.Exp(-(absX * absX / 0.014f + MathF.Pow(ny + 0.08f, 2f) / 0.032f));
+                z += front * nose * 0.042f;
+
+                float cheek = MathF.Exp(-(MathF.Pow(absX - 0.56f, 2f) / 0.045f + MathF.Pow(ny + 0.12f, 2f) / 0.032f));
+                x += MathF.Sign(nx) * front * cheek * 0.016f;
+                z += front * cheek * 0.014f;
+
+                float lips = MathF.Exp(-(absX * absX / 0.055f + MathF.Pow(ny + 0.38f, 2f) / 0.015f));
+                z += front * lips * 0.018f;
+            }
+
+            // Subtle ears on sides
+            if (absX > 0.78f && MathF.Abs(ny + 0.02f) < 0.28f && MathF.Abs(nz + 0.05f) < 0.26f)
+            {
+                float ear = MathF.Exp(-(MathF.Pow(ny + 0.02f, 2f) / 0.022f + MathF.Pow(nz + 0.05f, 2f) / 0.018f));
+                x += MathF.Sign(nx) * ear * 0.026f;
+            }
+
+            return new Vector3(x, y, z);
+        });
+    }
+
+    /// <summary>
+    /// Sculpted medieval full beard hanging from the jaw (+Z front, tapering down along -Y).
+    /// </summary>
+    public static MeshData CreateBeard(GraphicsDevice device, int slices = 16, int stacks = 12)
+    {
+        return BuildSculptedHeadMesh(device, slices, stacks, static (nx, ny, nz) =>
+        {
+            float t = (1f - ny) * 0.5f;
+            float taper = MathHelper.Lerp(1.0f, 0.28f, MathF.Pow(t, 1.15f));
+            float x = nx * 0.155f * taper;
+            float y = -t * 0.30f;
+            float z = nz * 0.105f * taper + 0.05f * (1f - t * 0.4f);
+
+            float lockWave = MathF.Sin(nx * 14f) * 0.008f * (1f - t * 0.5f);
+            z += MathF.Max(0f, nz) * lockWave;
+
+            return new Vector3(x, y, z);
+        });
+    }
+
+    /// <summary>
+    /// Curved, softly rippled double-sided cloth cape segment hanging from Y = 0 down to Y = -1.
+    /// Replaces flat box slabs with organic medieval drapery folds.
+    /// </summary>
+    public static MeshData CreateSculptedCapeSegment(GraphicsDevice device, int widthSegs = 12, int heightSegs = 6)
+    {
+        var verts = new List<VertexPositionNormalTexture>();
+        var indices = new List<int>();
+        const float halfThick = 0.022f;
+
+        Vector3 EvalCenter(float u, float v)
+        {
+            float sx = u - 0.5f;
+            float arch = (1f - 4f * sx * sx) * 0.05f;
+            float fold = MathF.Sin(u * MathHelper.TwoPi * 2.5f) * (0.018f + v * 0.030f);
+            float y = -v;
+            float z = -arch + fold;
+            return new Vector3(sx, y, z);
+        }
+
+        void AddSurface(bool backFace)
+        {
+            int baseIdx = verts.Count;
+            int stride = widthSegs + 1;
+            float zSign = backFace ? -1f : 1f;
+
+            for (int r = 0; r <= heightSegs; r++)
+            {
+                float v = r / (float)heightSegs;
+                for (int c = 0; c <= widthSegs; c++)
+                {
+                    float u = c / (float)widthSegs;
+                    Vector3 p = EvalCenter(u, v);
+                    Vector3 pU = EvalCenter(Math.Min(1f, u + 0.02f), v) - EvalCenter(Math.Max(0f, u - 0.02f), v);
+                    Vector3 pV = EvalCenter(u, Math.Min(1f, v + 0.02f)) - EvalCenter(u, Math.Max(0f, v - 0.02f));
+                    Vector3 n = Vector3.Normalize(Vector3.Cross(pV, pU));
+                    if (n.Z < 0f) n = -n;
+                    n *= zSign;
+
+                    verts.Add(new VertexPositionNormalTexture(p + n * halfThick, n, new Vector2(u, v)));
+                }
+            }
+
+            for (int r = 0; r < heightSegs; r++)
+            {
+                for (int c = 0; c < widthSegs; c++)
+                {
+                    int a = baseIdx + r * stride + c;
+                    int b = a + stride;
+                    int d = a + 1;
+                    int e = b + 1;
+                    if (!backFace)
+                    {
+                        indices.AddRange([a, e, d, a, b, e]);
+                    }
+                    else
+                    {
+                        indices.AddRange([a, d, e, a, e, b]);
+                    }
+                }
+            }
+        }
+
+        AddSurface(backFace: false);
+        AddSurface(backFace: true);
+
+        return new MeshData(device, [.. verts], [.. indices]);
+    }
+
+    /// <summary>
+    /// Sculpted medieval armored sabaton / heavy leather boot facing +Z:
+    /// sturdy heel, arched instep, and tapered pointed toe-cap.
+    /// </summary>
+    public static MeshData CreateSculptedSabaton(GraphicsDevice device, int slices = 16, int stacks = 12)
+    {
+        return BuildSculptedHeadMesh(device, slices, stacks, static (nx, ny, nz) =>
+        {
+            float x = nx * 0.125f;
+            float y = ny * 0.095f;
+            float z = nz * 0.215f + 0.04f;
+
+            if (ny < -0.25f)
+            {
+                y = MathHelper.Lerp(y, -0.075f, Math.Clamp((-ny - 0.25f) / 0.75f, 0f, 1f));
+            }
+
+            if (nz > 0.10f)
+            {
+                float toe = (nz - 0.10f) / 0.90f;
+                x *= MathHelper.Lerp(1f, 0.56f, toe * toe);
+                y *= MathHelper.Lerp(1f, 0.62f, toe);
+                z += toe * 0.045f;
+            }
+            else if (nz < -0.15f && ny > 0f)
+            {
+                y += (-nz - 0.15f) * ny * 0.055f;
+            }
+
+            return new Vector3(x, y, z);
+        });
+    }
+
+    /// <summary>
+    /// Sculpted medieval articulated gauntlet / armored fist with flared wrist cuff and knuckle ridge.
+    /// </summary>
+    public static MeshData CreateSculptedGauntlet(GraphicsDevice device, int slices = 14, int stacks = 12)
+    {
+        return BuildSculptedHeadMesh(device, slices, stacks, static (nx, ny, nz) =>
+        {
+            float x = nx * 0.105f;
+            float y = ny * 0.145f;
+            float z = nz * 0.115f;
+
+            if (ny > 0.20f)
+            {
+                float cuff = (ny - 0.20f) / 0.80f;
+                x *= 1f + cuff * 0.28f;
+                z *= 1f + cuff * 0.24f;
+            }
+            else if (ny < -0.10f && nz > 0.15f)
+            {
+                float knuckle = MathF.Exp(-MathF.Pow((ny + 0.35f) / 0.25f, 2f)) * nz;
+                z += knuckle * 0.032f;
+            }
+
+            return new Vector3(x, y, z);
+        });
+    }
+
+    /// <summary>
+    /// Fluted gothic layered shoulder pauldron with overlapping lame ridges and raised neck-guard lip.
+    /// </summary>
+    public static MeshData CreateLayeredPauldron(GraphicsDevice device, int slices = 18, int stacks = 14)
+    {
+        return BuildSculptedHeadMesh(device, slices, stacks, static (nx, ny, nz) =>
+        {
+            float y = ny * 0.34f;
+            float flare = ny < 0f ? 1f + (-ny) * 0.24f : 1f - ny * 0.14f;
+            float x = nx * 0.44f * flare;
+            float z = nz * 0.42f * flare;
+
+            float lameStep = MathF.Sin(ny * 20f) * 0.018f * (1f - MathF.Abs(ny));
+            x += nx * lameStep;
+            z += nz * lameStep;
+
+            float flute = MathF.Exp(-MathF.Pow(nz / 0.26f, 2f)) * MathF.Max(0f, ny + 0.35f);
+            y += flute * 0.045f;
 
             return new Vector3(x, y, z);
         });

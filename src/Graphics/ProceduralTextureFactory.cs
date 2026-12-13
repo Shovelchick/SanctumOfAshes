@@ -74,19 +74,721 @@ public static class ProceduralTextureFactory
         {
             int plank = y / plankH;
             int ly = y % plankH;
-            float seam = Math.Min(ly, plankH - 1 - ly) < 2 ? 0.42f : 1f;
-            float plankTone = Hash2D(plank * 13 + 5, 19) * 26f;
+            float edge = Math.Min(ly, plankH - 1 - ly);
+            float seam = edge < 2f ? MathHelper.Lerp(0.30f, 1f, edge / 2f) : 1f;
+            float bevel = ly is >= 2 and <= 4 ? 7f : (ly >= plankH - 5 && ly <= plankH - 3 ? -8f : 0f);
+            float plankTone = Hash2D(plank * 13 + 5, 19) * 20f;
+            float knotU = Hash2D(plank * 29 + 3, 41);
 
             for (int x = 0; x < size; x++)
             {
-                float grain = ValueNoise(x * 0.04f + plank * 7f, y * 0.45f) * 26f;
-                float fine = ValueNoise(x * 0.22f, y * 0.75f) * 10f;
-                float tone = (92f + plankTone + grain + fine) * seam;
+                float u = x / (float)size;
+                float v = y / (float)size;
+                float warp = (PeriodicNoise(u * 4f + plank * 1.7f, v * 12f, 16) - 0.5f) * 0.08f;
+                float rings = MathF.Sin((v * 42f + warp * 18f + plank * 2.3f) * MathF.PI) * 0.5f + 0.5f;
+                float grain = PeriodicNoise(u * 10f + plank * 3f, v * 64f, 64) * 18f;
+                float fine = PeriodicNoise(u * 32f, v * 96f, 96) * 9f;
+
+                // Occasional dark wood knot
+                float kdx = MathF.Min(MathF.Abs(u - knotU), 1f - MathF.Abs(u - knotU)) * 6.5f;
+                float kdy = (ly / (float)plankH - 0.5f) * 2.2f;
+                float kDist = MathF.Sqrt(kdx * kdx + kdy * kdy);
+                float knotShade = kDist < 0.42f ? MathHelper.Lerp(0.56f, 1f, kDist / 0.42f) : 1f;
+
+                float tone = (58f + plankTone + rings * 12f + grain + fine + bevel) * seam * knotShade;
 
                 data[y * size + x] = new Color(
-                    (byte)Math.Clamp(tone * 1.12f, 0f, 255f),
+                    (byte)Math.Clamp(tone * 1.18f, 0f, 255f),
+                    (byte)Math.Clamp(tone * 0.85f, 0f, 255f),
+                    (byte)Math.Clamp(tone * 0.60f, 0f, 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateStoneRoad(GraphicsDevice device, int size = 512)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        int rows = 10;
+        int cols = 6;
+        int rowH = size / rows;
+        int colW = size / cols;
+
+        for (int y = 0; y < size; y++)
+        {
+            int row = y / rowH;
+            int ly = y % rowH;
+            int xShift = (row % 2) * (colW / 2) + (int)(Hash2D(row, 91) * colW * 0.25f);
+
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size;
+                float v = y / (float)size;
+                int sx = (x + xShift) % size;
+                int col = sx / colW;
+                int lx = sx % colW;
+
+                float wobble = (PeriodicNoise(u * 24f, v * 24f, 24) - 0.5f) * 3.8f;
+                float edgeX = MathF.Min(lx, colW - 1 - lx) + wobble;
+                float edgeY = MathF.Min(ly, rowH - 1 - ly) + wobble;
+                float edge = MathF.Max(0f, MathF.Min(edgeX, edgeY));
+
+                float mortarW = size * 0.011f;
+                float mortar = edge < mortarW ? edge / mortarW : 1f;
+
+                float hTone = Hash2D(col * 17 + row * 31, row * 13 + 7);
+                float hWarm = Hash2D(col * 43 + 5, row * 29 + 11);
+
+                float macro = PeriodicNoise(u * 12f, v * 12f, 12);
+                float mid = PeriodicNoise(u * 32f, v * 32f, 32);
+                float fine = PeriodicNoise(u * 96f, v * 96f, 96);
+
+                float tone = 74f + hTone * 38f + (macro - 0.5f) * 22f + (mid - 0.5f) * 16f + (fine - 0.5f) * 12f;
+
+                // Rounded cobble crown highlight & edge bevel
+                float nx = (lx / (float)colW - 0.5f) * 2f;
+                float ny = (ly / (float)rowH - 0.5f) * 2f;
+                float crown = MathF.Max(0f, 1f - (nx * nx + ny * ny) * 0.55f);
+                tone += (crown - 0.45f) * 18f;
+                if (edge >= mortarW && edge < mortarW + 6f)
+                {
+                    bool topLeft = ly < rowH / 2 && edgeY <= edgeX || lx < colW / 2 && edgeX < edgeY;
+                    tone += topLeft ? 10f : -14f;
+                }
+
+                float warm = (hWarm - 0.5f) * 0.14f;
+                float r = tone * (1.00f + warm);
+                float g = tone * (0.98f + warm * 0.45f);
+                float b = tone * (0.96f - warm * 0.65f);
+
+                // Earthy grit & faint moss tucked inside stone joints
+                float moss = PeriodicNoise(u * 16f + 4.3f, v * 16f + 7.1f, 16);
+                if (edge < mortarW * 2.5f)
+                {
+                    float jointT = 1f - edge / (mortarW * 2.5f);
+                    if (moss > 0.60f)
+                    {
+                        float m = (moss - 0.60f) * 1.9f * jointT;
+                        r = MathHelper.Lerp(r, 44f, m);
+                        g = MathHelper.Lerp(g, 66f, m);
+                        b = MathHelper.Lerp(b, 42f, m);
+                    }
+                    else
+                    {
+                        r = MathHelper.Lerp(r, 52f, jointT * 0.55f);
+                        g = MathHelper.Lerp(g, 48f, jointT * 0.55f);
+                        b = MathHelper.Lerp(b, 44f, jointT * 0.55f);
+                    }
+                }
+
+                float jointShade = MathHelper.Lerp(0.32f, 1f, mortar * mortar);
+                data[y * size + x] = new Color(
+                    (byte)Math.Clamp(r * jointShade, 0f, 255f),
+                    (byte)Math.Clamp(g * jointShade, 0f, 255f),
+                    (byte)Math.Clamp(b * jointShade, 0f, 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateDirtRoad(GraphicsDevice device, int size = 512)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            float v = y / (float)size;
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size;
+
+                float macro = PeriodicNoise(u * 6f, v * 6f, 6);
+                float mid = PeriodicNoise(u * 18f, v * 18f, 18);
+                float fine = PeriodicNoise(u * 64f, v * 64f, 64);
+                float grit = PeriodicNoise(u * 128f, v * 128f, 128);
+
+                // Subtle wagon wheel ruts running longitudinally along V
+                float rutWarp = (PeriodicNoise(u * 4f, v * 8f, 8) - 0.5f) * 0.04f;
+                float dRutL = MathF.Abs((u + rutWarp) - 0.27f);
+                float dRutR = MathF.Abs((u - rutWarp) - 0.73f);
+                float rut = MathF.Max(Math.Clamp(1f - dRutL / 0.11f, 0f, 1f), Math.Clamp(1f - dRutR / 0.11f, 0f, 1f));
+                rut = rut * rut;
+
+                // Packed warm woodland loam & clay
+                float baseR = 96f + (macro - 0.5f) * 24f + (mid - 0.5f) * 18f + (fine - 0.5f) * 14f;
+                float baseG = 78f + (macro - 0.5f) * 20f + (mid - 0.5f) * 15f + (fine - 0.5f) * 11f;
+                float baseB = 58f + (macro - 0.5f) * 14f + (mid - 0.5f) * 11f + (fine - 0.5f) * 9f;
+
+                // Darker damp compacted soil inside wheel ruts
+                float r = MathHelper.Lerp(baseR, baseR * 0.72f, rut * 0.65f);
+                float g = MathHelper.Lerp(baseG, baseG * 0.70f, rut * 0.65f);
+                float b = MathHelper.Lerp(baseB, baseB * 0.68f, rut * 0.65f);
+
+                // Scattered pale gravel & trail pebbles
+                if (grit > 0.84f && fine > 0.58f)
+                {
+                    float peb = (grit - 0.84f) / 0.16f;
+                    r = MathHelper.Lerp(r, 152f, peb * 0.75f);
+                    g = MathHelper.Lerp(g, 142f, peb * 0.75f);
+                    b = MathHelper.Lerp(b, 128f, peb * 0.75f);
+                }
+
+                // Subtle grassy verge / moss tufts near outer road margins
+                float edgeDist = MathF.Min(u, 1f - u);
+                if (edgeDist < 0.14f && macro > 0.44f)
+                {
+                    float verge = (1f - edgeDist / 0.14f) * Math.Clamp((macro - 0.44f) * 2.2f, 0f, 1f);
+                    r = MathHelper.Lerp(r, 56f + fine * 14f, verge * 0.62f);
+                    g = MathHelper.Lerp(g, 76f + fine * 18f, verge * 0.62f);
+                    b = MathHelper.Lerp(b, 46f + fine * 10f, verge * 0.62f);
+                }
+
+                data[y * size + x] = new Color(
+                    (byte)Math.Clamp(r, 0f, 255f),
+                    (byte)Math.Clamp(g, 0f, 255f),
+                    (byte)Math.Clamp(b, 0f, 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateHouseWall(GraphicsDevice device, int size = 512)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            float v = y / (float)size;
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size;
+
+                // Medieval Tudor half-timber framing (horizontal rails, vertical studs, diagonal braces)
+                float beamW = 0.052f;
+                float dH = MathF.Min(MathF.Min(v, 1f - v), MathF.Abs(v - 0.5f));
+                float dV = MathF.Min(MathF.Min(u, 1f - u), MathF.Abs(u - 0.5f));
+
+                // Local quadrant [0..1] inside each 2x2 timber bay for diagonal braces
+                float qu = (u * 2f) % 1f;
+                float qv = (v * 2f) % 1f;
+                float dDiag1 = MathF.Abs(qu - qv) * 0.707f;
+                float dDiag2 = MathF.Abs((1f - qu) - qv) * 0.707f;
+                bool upperHalf = v < 0.5f;
+                float dBrace = (upperHalf ? MathF.Min(dDiag1, dDiag2) : 1f);
+                if (qu > 0.28f && qu < 0.72f && qv > 0.28f && qv < 0.72f) dBrace = 1f;
+
+                float timberDist = MathF.Min(MathF.Min(dH, dV), dBrace * 0.85f);
+                bool isTimber = timberDist < beamW;
+
+                if (isTimber)
+                {
+                    bool horiz = dH <= dV && dH <= dBrace * 0.85f;
+                    float grain = horiz
+                        ? PeriodicNoise(u * 12f, v * 64f, 64)
+                        : PeriodicNoise(u * 64f, v * 12f, 64);
+                    float edgeBevel = Math.Clamp((beamW - timberDist) / 0.012f, 0f, 1f);
+                    float tone = (46f + grain * 26f) * MathHelper.Lerp(0.62f, 1.0f, edgeBevel);
+                    data[y * size + x] = new Color(
+                        (byte)Math.Clamp(tone * 1.18f, 0f, 255f),
+                        (byte)Math.Clamp(tone * 0.86f, 0f, 255f),
+                        (byte)Math.Clamp(tone * 0.62f, 0f, 255f));
+                }
+                else
+                {
+                    // Aged whitewashed lime plaster with subtle trowel streaks & damp staining
+                    float macro = PeriodicNoise(u * 8f, v * 8f, 8);
+                    float mid = PeriodicNoise(u * 24f, v * 24f, 24);
+                    float stucco = PeriodicNoise(u * 96f, v * 96f, 96);
+                    float aoNearBeam = Math.Clamp((timberDist - beamW) / 0.035f, 0f, 1f);
+                    float ao = MathHelper.Lerp(0.76f, 1f, aoNearBeam * aoNearBeam);
+
+                    float damp = Math.Clamp((macro - 0.42f) * 1.2f, 0f, 1f) * 0.16f;
+                    float baseTone = (206f + (macro - 0.5f) * 26f + (mid - 0.5f) * 16f + (stucco - 0.5f) * 12f) * ao;
+
+                    float r = baseTone * (1.01f - damp * 0.25f);
+                    float g = baseTone * (0.96f - damp * 0.35f);
+                    float b = baseTone * (0.86f - damp * 0.45f);
+
+                    data[y * size + x] = new Color(
+                        (byte)Math.Clamp(r, 0f, 255f),
+                        (byte)Math.Clamp(g, 0f, 255f),
+                        (byte)Math.Clamp(b, 0f, 255f));
+                }
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateSlateRoof(GraphicsDevice device, int size = 512)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        int rows = 10;
+        int cols = 8;
+        int rowH = size / rows;
+        int colW = size / cols;
+
+        for (int y = 0; y < size; y++)
+        {
+            float v = y / (float)size;
+            int row = y / rowH;
+            int ly = y % rowH;
+            int xShift = (row % 2) * (colW / 2);
+
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size;
+                int sx = (x + xShift) % size;
+                int col = sx / colW;
+                int lx = sx % colW;
+
+                float tileHash = Hash2D(col * 23 + row * 11, row * 37 + 5);
+                float tileWarm = Hash2D(col * 19 + 7, row * 41 + 13);
+                float grain = PeriodicNoise(u * 24f, v * 48f, 48);
+                float fine = PeriodicNoise(u * 96f, v * 96f, 96);
+
+                // Subtle staggered bottom lip for each overlapping slate shingle
+                float lipOffset = (tileHash - 0.5f) * 4f;
+                float distBottom = (rowH - 1 - ly) + lipOffset;
+                float distSide = MathF.Min(lx, colW - 1 - lx);
+
+                float tone = 56f + tileHash * 32f + (grain - 0.5f) * 16f + (fine - 0.5f) * 9f;
+
+                // Overlap drop shadow at top of each course & crisp catchlight at bottom edge
+                if (ly < 6)
+                {
+                    tone *= MathHelper.Lerp(0.42f, 1f, ly / 6f);
+                }
+                else if (distBottom < 4f)
+                {
+                    tone += 14f * (1f - Math.Clamp(distBottom / 4f, 0f, 1f));
+                }
+                if (distSide < 2.2f)
+                {
+                    tone *= MathHelper.Lerp(0.36f, 1f, distSide / 2.2f);
+                }
+
+                float r = tone * (0.90f + (tileWarm - 0.5f) * 0.12f);
+                float g = tone * (0.96f + (tileWarm - 0.5f) * 0.06f);
+                float b = tone * (1.12f - (tileWarm - 0.5f) * 0.10f);
+
+                // Occasional weathered roof moss clinging to shingle edges
+                float moss = PeriodicNoise(u * 14f + 3.1f, v * 14f + 5.7f, 14);
+                if (moss > 0.72f && (ly < 10 || distSide < 6f))
+                {
+                    float m = Math.Clamp((moss - 0.72f) * 2.8f, 0f, 1f) * 0.55f;
+                    r = MathHelper.Lerp(r, 48f, m);
+                    g = MathHelper.Lerp(g, 74f, m);
+                    b = MathHelper.Lerp(b, 46f, m);
+                }
+
+                data[y * size + x] = new Color(
+                    (byte)Math.Clamp(r, 0f, 255f),
+                    (byte)Math.Clamp(g, 0f, 255f),
+                    (byte)Math.Clamp(b, 0f, 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateLeadedWindow(GraphicsDevice device, int size = 256)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            float v = y / (float)size;
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size;
+
+                // Outer wooden sash border & central cross mullions
+                float edge = MathF.Min(MathF.Min(u, 1f - u), MathF.Min(v, 1f - v));
+                float cross = MathF.Min(MathF.Abs(u - 0.5f), MathF.Abs(v - 0.5f));
+
+                if (edge < 0.055f || cross < 0.026f)
+                {
+                    float wood = 34f + ValueNoise(x * 0.14f, y * 0.14f) * 18f;
+                    data[y * size + x] = new Color((byte)(wood * 1.15f), (byte)(wood * 0.88f), (byte)(wood * 0.65f));
+                    continue;
+                }
+
+                // Diamond leaded glass lattice (quarries)
+                float p1 = (u + v) * 6f;
+                float p2 = (u - v + 2f) * 6f;
+                float f1 = MathF.Abs((p1 - MathF.Floor(p1)) - 0.5f);
+                float f2 = MathF.Abs((p2 - MathF.Floor(p2)) - 0.5f);
+                float leadDist = MathF.Min(0.5f - f1, 0.5f - f2);
+
+                if (leadDist < 0.055f)
+                {
+                    data[y * size + x] = new Color(36, 34, 38);
+                    continue;
+                }
+
+                // Individual diamond pane variation + warm hearth glow strongest at lower-center
+                int id1 = (int)MathF.Floor(p1);
+                int id2 = (int)MathF.Floor(p2);
+                float paneVar = Hash2D(id1 * 17 + 3, id2 * 29 + 7);
+
+                float dx = (u - 0.5f) * 1.35f;
+                float dy = (v - 0.60f) * 1.25f;
+                float hearth = Math.Clamp(1f - MathF.Sqrt(dx * dx + dy * dy), 0f, 1f);
+                hearth = hearth * hearth;
+
+                float ripple = (ValueNoise(x * 0.09f + paneVar * 12f, y * 0.09f) - 0.5f) * 26f;
+                // Subtle diagonal specular reflection streak across the upper glass
+                float specBand = Math.Clamp(1f - MathF.Abs((u * 0.85f + v * 0.65f) - 0.52f) * 6.5f, 0f, 1f);
+                float spec = specBand * specBand * 38f;
+
+                float r = MathHelper.Lerp(112f, 250f, hearth) + (paneVar - 0.5f) * 28f + ripple + spec;
+                float g = MathHelper.Lerp(78f, 198f, hearth) + (paneVar - 0.5f) * 24f + ripple * 0.8f + spec * 0.9f;
+                float b = MathHelper.Lerp(54f, 118f, hearth) + (paneVar - 0.5f) * 16f + ripple * 0.5f + spec * 0.85f;
+
+                // Subtle lead-came bevel darkening right around each diamond
+                float cameAO = Math.Clamp((leadDist - 0.055f) / 0.08f, 0f, 1f);
+                float shade = MathHelper.Lerp(0.68f, 1f, cameAO);
+
+                data[y * size + x] = new Color(
+                    (byte)Math.Clamp(r * shade, 0f, 255f),
+                    (byte)Math.Clamp(g * shade, 0f, 255f),
+                    (byte)Math.Clamp(b * shade, 0f, 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateOakDoor(GraphicsDevice device, int size = 256)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+        int planks = 5;
+        int plankW = size / planks;
+
+        for (int y = 0; y < size; y++)
+        {
+            float v = y / (float)size;
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size;
+                int plank = Math.Min(planks - 1, x / plankW);
+                int lx = x % plankW;
+
+                float edgeX = Math.Min(lx, plankW - 1 - lx);
+                float groove = edgeX < 2.5f ? MathHelper.Lerp(0.24f, 1f, edgeX / 2.5f) : 1f;
+                float pTone = Hash2D(plank * 19 + 7, 31) * 20f;
+
+                float grain = ValueNoise(x * 0.42f, y * 0.055f + plank * 11f) * 24f;
+                float fine = ValueNoise(x * 0.85f, y * 0.22f) * 10f;
+                float frameEdge = MathF.Min(MathF.Min(u, 1f - u), MathF.Min(v, 1f - v));
+                float frameAO = frameEdge < 0.05f ? MathHelper.Lerp(0.55f, 1f, frameEdge / 0.05f) : 1f;
+
+                float tone = (64f + pTone + grain + fine) * groove * frameAO;
+                float r = tone * 1.18f;
+                float g = tone * 0.84f;
+                float b = tone * 0.56f;
+
+                // Forged iron strap hinges at upper (v = 0.24) and lower (v = 0.76) bands
+                float strapY = MathF.Min(MathF.Abs(v - 0.24f), MathF.Abs(v - 0.76f));
+                float strapHalfH = u < 0.62f ? 0.036f : MathF.Max(0f, 0.036f * (1f - (u - 0.62f) / 0.14f));
+                bool onStrap = u < 0.76f && strapY < strapHalfH;
+
+                bool onStud = strapY < 0.022f && (MathF.Abs(u - 0.16f) < 0.018f || MathF.Abs(u - 0.38f) < 0.018f || MathF.Abs(u - 0.58f) < 0.018f);
+
+                if (onStrap)
+                {
+                    float metalN = ValueNoise(x * 0.28f, y * 0.28f);
+                    float bevel = Math.Clamp(1f - strapY / MathF.Max(0.005f, strapHalfH), 0f, 1f);
+                    float m = (38f + metalN * 24f + bevel * 18f) * (onStud ? 1.38f : 1f);
+                    r = m * 0.96f;
+                    g = m * 0.98f;
+                    b = m * 1.06f;
+                }
+                else if (u < 0.77f && strapY < strapHalfH + 0.014f)
+                {
+                    // Contact shadow beneath iron straps
+                    r *= 0.68f;
+                    g *= 0.68f;
+                    b *= 0.68f;
+                }
+
+                data[y * size + x] = new Color(
+                    (byte)Math.Clamp(r, 0f, 255f),
+                    (byte)Math.Clamp(g, 0f, 255f),
+                    (byte)Math.Clamp(b, 0f, 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateFlame(GraphicsDevice device, int size = 256)
+        => CreateFlameInternal(device, size, seedOffset: 0f, wider: false);
+
+    public static Texture2D CreateFlameAlt(GraphicsDevice device, int size = 256)
+        => CreateFlameInternal(device, size, seedOffset: 31.7f, wider: true);
+
+    private static Texture2D CreateFlameInternal(GraphicsDevice device, int size, float seedOffset, bool wider)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            // v = 0 at bottom (base of fire), v = 1 at top (flame tip)
+            float v = 1f - (y + 0.5f) / size;
+            for (int x = 0; x < size; x++)
+            {
+                float u = (x + 0.5f) / size * 2f - 1f;
+
+                // Domain-warped turbulence for licking organic flame tongues
+                float n1 = ValueNoise(u * 2.8f + seedOffset, v * 3.6f - seedOffset * 0.4f);
+                float n2 = ValueNoise(u * 6.2f + n1 * 1.8f + seedOffset, v * 7.8f + n1 * 1.5f);
+                float n3 = ValueNoise(u * 13.5f + seedOffset * 1.3f, v * 15.0f);
+                float turb = (n1 * 0.52f + n2 * 0.33f + n3 * 0.15f) - 0.5f;
+
+                float sway = turb * (0.28f + v * 0.62f);
+                float halfWidth = (wider ? 0.62f : 0.48f) * MathF.Pow(Math.Clamp(1f - v, 0f, 1f), 0.72f) * MathF.Sin(Math.Clamp(v * MathF.PI * 1.05f, 0f, MathF.PI));
+                halfWidth = MathF.Max(halfWidth, 0.001f);
+
+                float dist = MathF.Abs(u + sway) / halfWidth;
+                float lick = MathF.Max(0f, n2 - 0.44f) * (1f - v) * (wider ? 0.95f : 0.65f);
+                float intensity = Math.Clamp(1.12f - dist + lick + turb * 0.38f, 0f, 1.35f);
+
+                // Smooth edge fade to pure black at all four borders (required for BlendState.Additive)
+                float borderFade = Math.Clamp((1f - MathF.Abs(u)) * 3.8f, 0f, 1f)
+                    * Math.Clamp(v * 6.0f, 0f, 1f)
+                    * Math.Clamp((1f - v) * 3.6f, 0f, 1f);
+                float heat = Math.Clamp(intensity * borderFade, 0f, 1.25f);
+
+                // Blackbody-inspired color ramp: black -> deep crimson -> bright orange -> golden yellow -> white core
+                float r = Math.Clamp(heat * 2.15f, 0f, 1f) * 255f;
+                float g = Math.Clamp((heat - 0.22f) * 1.55f, 0f, 1f) * 255f;
+                float b = Math.Clamp((heat - 0.64f) * 1.95f, 0f, 1f) * 255f;
+
+                data[y * size + x] = new Color((byte)r, (byte)g, (byte)b, (byte)255);
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateGrassGround(GraphicsDevice device, int size = 512)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            float v = y / (float)size;
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size;
+
+                float macro = PeriodicNoise(u * 6f, v * 6f, 6);
+                float patch = PeriodicNoise(u * 14f + 3.7f, v * 14f + 8.2f, 14);
+                float blade = PeriodicNoise(u * 64f, v * 128f, 128);
+                float blade2 = PeriodicNoise(u * 128f + 5.1f, v * 64f + 2.3f, 128);
+                float fine = blade * 0.55f + blade2 * 0.45f;
+
+                // Rich natural medieval meadow turf (olive-emerald mix with occasional damp earth speckles)
+                float lush = Math.Clamp(macro * 0.60f + patch * 0.40f, 0f, 1f);
+                float r = MathHelper.Lerp(54f, 76f, lush) + (fine - 0.5f) * 28f;
+                float g = MathHelper.Lerp(78f, 114f, lush) + (fine - 0.5f) * 34f;
+                float b = MathHelper.Lerp(40f, 56f, lush) + (fine - 0.5f) * 18f;
+
+                // Subtle sunlit blade tips
+                if (fine > 0.72f)
+                {
+                    float tip = (fine - 0.72f) / 0.28f;
+                    r += tip * 24f;
+                    g += tip * 28f;
+                    b += tip * 10f;
+                }
+                else if (fine < 0.22f && patch < 0.45f)
+                {
+                    float soil = (0.22f - fine) / 0.22f;
+                    r = MathHelper.Lerp(r, 46f, soil * 0.55f);
+                    g = MathHelper.Lerp(g, 44f, soil * 0.55f);
+                    b = MathHelper.Lerp(b, 34f, soil * 0.55f);
+                }
+
+                data[y * size + x] = new Color(
+                    (byte)Math.Clamp(r, 0f, 255f),
+                    (byte)Math.Clamp(g, 0f, 255f),
+                    (byte)Math.Clamp(b, 0f, 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateGrassTuft(GraphicsDevice device, int size = 256)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        // Straight-alpha transparent cluster of 28 arching wild grass blades for BlendState.NonPremultiplied
+        const int bladeCount = 28;
+        var blades = new (float BaseU, float Height, float Lean, float Width, float Shade)[bladeCount];
+        for (int i = 0; i < bladeCount; i++)
+        {
+            float t = i / (float)(bladeCount - 1);
+            float jitter = (Hash2D(i * 13 + 7, 29) - 0.5f) * 0.08f;
+            float baseU = Math.Clamp(0.14f + t * 0.72f + jitter, 0.08f, 0.92f);
+            float centerBias = 1f - MathF.Abs(baseU - 0.5f) * 1.35f;
+            float height = Math.Clamp(0.46f + centerBias * 0.36f + Hash2D(i * 19 + 3, 53) * 0.22f, 0.38f, 0.96f);
+            float outward = (baseU - 0.5f) * 0.72f;
+            float lean = outward + (Hash2D(i * 31 + 11, 71) - 0.5f) * 0.26f;
+            float width = 0.024f + Hash2D(i * 23 + 5, 97) * 0.018f;
+            float shade = 0.74f + Hash2D(i * 41 + 17, 13) * 0.42f;
+            blades[i] = (baseU, height, lean, width, shade);
+        }
+
+        for (int y = 0; y < size; y++)
+        {
+            // h = 0 at root (bottom), h = 1 at top
+            float h = 1f - (y + 0.5f) / size;
+            for (int x = 0; x < size; x++)
+            {
+                float u = (x + 0.5f) / size;
+                float bestAlpha = 0f;
+                float bestR = 0f, bestG = 0f, bestB = 0f;
+
+                for (int i = 0; i < bladeCount; i++)
+                {
+                    var b = blades[i];
+                    if (h > b.Height) continue;
+
+                    float t = h / b.Height;
+                    float centerU = b.BaseU + b.Lean * (t * t);
+                    float halfW = b.Width * (1f - t * 0.92f);
+                    float dist = MathF.Abs(u - centerU);
+                    float edgeAA = 1.6f / size;
+
+                    if (dist < halfW + edgeAA)
+                    {
+                        float alpha = Math.Clamp((halfW - dist) / edgeAA + 0.5f, 0f, 1f);
+                        alpha *= Math.Clamp((1f - t) * 14f, 0f, 1f);
+                        if (alpha > bestAlpha)
+                        {
+                            bestAlpha = alpha;
+                            float rib = 1f - (dist / MathF.Max(halfW, 0.001f)) * 0.18f;
+                            float r = MathHelper.Lerp(34f, 118f, t * t * 0.75f + t * 0.25f) * b.Shade * rib;
+                            float g = MathHelper.Lerp(56f, 152f, t) * b.Shade * rib;
+                            float bl = MathHelper.Lerp(26f, 64f, t) * b.Shade * rib;
+                            bestR = r;
+                            bestG = g;
+                            bestB = bl;
+                        }
+                    }
+                }
+
+                if (bestAlpha > 0.01f)
+                {
+                    data[y * size + x] = new Color(
+                        (byte)Math.Clamp(bestR, 0f, 255f),
+                        (byte)Math.Clamp(bestG, 0f, 255f),
+                        (byte)Math.Clamp(bestB, 0f, 255f),
+                        (byte)Math.Clamp(bestAlpha * 255f, 0f, 255f));
+                }
+                else
+                {
+                    data[y * size + x] = Color.Transparent;
+                }
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateLeather(GraphicsDevice device, int size = 256)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            float v = y / (float)size;
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size;
+
+                float macro = PeriodicNoise(u * 6f, v * 6f, 6);
+                float crease = MathF.Abs(PeriodicNoise(u * 12f + 2.1f, v * 12f + 4.7f, 12) - 0.5f);
+                float pebble = PeriodicNoise(u * 48f, v * 48f, 48);
+                float pore = PeriodicNoise(u * 96f, v * 96f, 96);
+
+                float tone = 82f + (macro - 0.5f) * 26f + (pebble - 0.5f) * 20f + (pore - 0.5f) * 10f;
+                if (crease < 0.035f)
+                {
+                    tone *= MathHelper.Lerp(0.72f, 1f, crease / 0.035f);
+                }
+
+                // Subtle stitched leather panel seam near borders
+                float seamDist = MathF.Min(MathF.Abs(u - 0.06f), MathF.Abs(u - 0.94f));
+                if (seamDist < 0.012f && (y % 12) < 6)
+                {
+                    tone += 34f;
+                }
+
+                data[y * size + x] = new Color(
+                    (byte)Math.Clamp(tone * 1.24f, 0f, 255f),
                     (byte)Math.Clamp(tone * 0.86f, 0f, 255f),
-                    (byte)Math.Clamp(tone * 0.66f, 0f, 255f));
+                    (byte)Math.Clamp(tone * 0.62f, 0f, 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateSkin(GraphicsDevice device, int size = 256)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            float v = y / (float)size;
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size;
+
+                float macro = PeriodicNoise(u * 6f, v * 6f, 6);
+                float mid = PeriodicNoise(u * 20f, v * 20f, 20);
+                float pore = PeriodicNoise(u * 80f, v * 80f, 80);
+
+                float r = 216f + (macro - 0.5f) * 14f + (mid - 0.5f) * 10f + (pore - 0.5f) * 6f;
+                float g = 176f + (macro - 0.5f) * 14f + (mid - 0.5f) * 10f + (pore - 0.5f) * 6f;
+                float b = 152f + (macro - 0.5f) * 12f + (mid - 0.5f) * 8f + (pore - 0.5f) * 5f;
+
+                data[y * size + x] = new Color(
+                    (byte)Math.Clamp(r, 0f, 255f),
+                    (byte)Math.Clamp(g, 0f, 255f),
+                    (byte)Math.Clamp(b, 0f, 255f));
             }
         }
 
@@ -907,6 +1609,31 @@ public static class ProceduralTextureFactory
         float v10 = Hash2D(x0 + 1, y0);
         float v01 = Hash2D(x0, y0 + 1);
         float v11 = Hash2D(x0 + 1, y0 + 1);
+
+        float a = MathHelper.Lerp(v00, v10, tx);
+        float b = MathHelper.Lerp(v01, v11, tx);
+        return MathHelper.Lerp(a, b, ty);
+    }
+
+    private static float PeriodicNoise(float x, float y, int period)
+    {
+        int x0 = (int)MathF.Floor(x);
+        int y0 = (int)MathF.Floor(y);
+        float tx = x - x0;
+        float ty = y - y0;
+        tx = tx * tx * (3f - 2f * tx);
+        ty = ty * ty * (3f - 2f * ty);
+
+        int p = Math.Max(1, period);
+        int ix0 = ((x0 % p) + p) % p;
+        int iy0 = ((y0 % p) + p) % p;
+        int ix1 = (ix0 + 1) % p;
+        int iy1 = (iy0 + 1) % p;
+
+        float v00 = Hash2D(ix0, iy0);
+        float v10 = Hash2D(ix1, iy0);
+        float v01 = Hash2D(ix0, iy1);
+        float v11 = Hash2D(ix1, iy1);
 
         float a = MathHelper.Lerp(v00, v10, tx);
         float b = MathHelper.Lerp(v01, v11, tx);
