@@ -7,11 +7,24 @@ using SanctumOfAshes.World;
 
 namespace SanctumOfAshes.Graphics;
 
+public enum HudMenuAction
+{
+    None,
+    StartGame,
+    OpenSettings,
+    CloseSettings,
+    ResumeGame,
+    RestartRun,
+    ExitGame,
+    SettingsChanged,
+    DisplaySettingsChanged
+}
+
 /// <summary>
 /// Modern dark-glass ARPG HUD renderer: frosted obsidian panels with 9-slice rounded
 /// corners and drop shadows, animated glass health/mana orbs, procedural skill icons
 /// with keycap badges and hover tooltips, circular radar minimap, sleek target/boss bar,
-/// modern loot nameplates, interactive hero/gear drawer, and framed modal overlays.
+/// modern loot nameplates, interactive hero/gear drawer, settings screen, and framed modal overlays.
 /// </summary>
 public sealed class HudRenderer : IDisposable
 {
@@ -37,6 +50,18 @@ public sealed class HudRenderer : IDisposable
     private readonly BitmapFont _font;
 
     private readonly List<(Rectangle Rect, int BackpackIndex)> _backpackHitboxes = [];
+    private readonly List<(Rectangle Rect, Action Apply, bool RequiresDisplayApply)> _settingsControls = [];
+
+    private Rectangle _titleStartButton;
+    private Rectangle _titleSettingsButton;
+    private Rectangle _pauseResumeButton;
+    private Rectangle _pauseSettingsButton;
+    private Rectangle _pauseRestartButton;
+    private Rectangle _pauseExitButton;
+    private Rectangle _settingsTabGraphicsRect;
+    private Rectangle _settingsTabGameplayRect;
+    private Rectangle _settingsResetButton;
+    private Rectangle _settingsCloseButton;
 
     // Modern dark-glass palette
     private static readonly Color GlassFill = new(12, 14, 21, 218);
@@ -100,50 +125,124 @@ public sealed class HudRenderer : IDisposable
         return false;
     }
 
+    public HudMenuAction TryHandleTitleClick(Vector2 mousePos)
+    {
+        var pt = new Point((int)mousePos.X, (int)mousePos.Y);
+        if (_titleSettingsButton.Contains(pt)) return HudMenuAction.OpenSettings;
+        if (_titleStartButton.Contains(pt)) return HudMenuAction.StartGame;
+        return HudMenuAction.None;
+    }
+
+    public HudMenuAction TryHandlePauseClick(Vector2 mousePos)
+    {
+        var pt = new Point((int)mousePos.X, (int)mousePos.Y);
+        if (_pauseResumeButton.Contains(pt)) return HudMenuAction.ResumeGame;
+        if (_pauseSettingsButton.Contains(pt)) return HudMenuAction.OpenSettings;
+        if (_pauseRestartButton.Contains(pt)) return HudMenuAction.RestartRun;
+        if (_pauseExitButton.Contains(pt)) return HudMenuAction.ExitGame;
+        return HudMenuAction.None;
+    }
+
+    public HudMenuAction TryHandleSettingsClick(Vector2 mousePos, GameSettings settings, ref SettingsTab activeTab)
+    {
+        var pt = new Point((int)mousePos.X, (int)mousePos.Y);
+        if (_settingsTabGraphicsRect.Contains(pt))
+        {
+            activeTab = SettingsTab.Graphics;
+            return HudMenuAction.None;
+        }
+        if (_settingsTabGameplayRect.Contains(pt))
+        {
+            activeTab = SettingsTab.Gameplay;
+            return HudMenuAction.None;
+        }
+        if (_settingsCloseButton.Contains(pt))
+        {
+            return HudMenuAction.CloseSettings;
+        }
+        if (_settingsResetButton.Contains(pt))
+        {
+            settings.ResetToDefaults();
+            return HudMenuAction.DisplaySettingsChanged;
+        }
+
+        foreach (var (rect, apply, requiresDisplay) in _settingsControls)
+        {
+            if (rect.Contains(pt))
+            {
+                apply();
+                settings.ClampValues();
+                return requiresDisplay ? HudMenuAction.DisplaySettingsChanged : HudMenuAction.SettingsChanged;
+            }
+        }
+
+        return HudMenuAction.None;
+    }
+
     public void Draw(
         GameScreenState screenState,
         CombatSystem combat,
         ArenaMap map,
         IsometricCamera camera,
+        GameSettings settings,
         bool inventoryOpen,
+        bool settingsOpen,
+        SettingsTab activeSettingsTab,
+        float currentFps,
         float totalTime)
     {
         var vp = _device.Viewport;
         var mouse = Mouse.GetState();
         var mousePoint = new Point(mouse.X, mouse.Y);
+        var suppressedMouse = new Point(-9999, -9999);
 
         _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.NonPremultiplied, SamplerState.LinearClamp);
 
         if (screenState == GameScreenState.Title)
         {
-            DrawTitleOverlay(vp, totalTime, mousePoint);
+            DrawTitleOverlay(vp, totalTime, settingsOpen ? suppressedMouse : mousePoint);
+            if (settingsOpen)
+            {
+                DrawSettingsOverlay(vp, settings, activeSettingsTab, mousePoint);
+            }
+            if (settings.ShowFps)
+            {
+                DrawFpsBadge(vp, currentFps);
+            }
             _spriteBatch.End();
             return;
         }
 
         // World-projected overlays (NPC nameplates, floating damage numbers, loot nameplates, enemy health bars)
-        DrawWorldOverlays(vp, combat, map, camera);
+        DrawWorldOverlays(vp, combat, map, camera, settings);
 
         // Modern ARPG HUD
         DrawRunStatsPill(combat);
         DrawTopTargetBar(vp, combat);
-        DrawMinimap(vp, combat, map, totalTime);
-        DrawBottomActionBar(vp, combat, totalTime, mousePoint);
+        if (settings.ShowMinimap)
+        {
+            DrawMinimap(vp, combat, map, totalTime);
+        }
+        DrawBottomActionBar(vp, combat, totalTime, settingsOpen ? suppressedMouse : mousePoint);
         DrawBanners(vp, combat);
+
+        if (settings.ShowFps)
+        {
+            DrawFpsBadge(vp, currentFps);
+        }
 
         if (inventoryOpen)
         {
-            DrawInventoryOverlay(vp, combat, mousePoint);
+            DrawInventoryOverlay(vp, combat, settingsOpen ? suppressedMouse : mousePoint);
         }
 
-        if (screenState == GameScreenState.Paused)
+        if (settingsOpen)
         {
-            DrawModalBanner(
-                vp,
-                "GAME PAUSED",
-                "ESC  RESUME     •     R  RESTART RUN",
-                GoldAccent,
-                combat);
+            DrawSettingsOverlay(vp, settings, activeSettingsTab, mousePoint);
+        }
+        else if (screenState == GameScreenState.Paused)
+        {
+            DrawPausedOverlay(vp, combat, mousePoint);
         }
         else if (screenState == GameScreenState.Dead)
         {
@@ -158,7 +257,7 @@ public sealed class HudRenderer : IDisposable
         _spriteBatch.End();
     }
 
-    private void DrawWorldOverlays(Viewport vp, CombatSystem combat, ArenaMap map, IsometricCamera camera)
+    private void DrawWorldOverlays(Viewport vp, CombatSystem combat, ArenaMap map, IsometricCamera camera, GameSettings settings)
     {
         // Town NPC glass nameplates (name + service role)
         foreach (var npc in map.Npcs)
@@ -188,36 +287,41 @@ public sealed class HudRenderer : IDisposable
             _font.Draw(_spriteBatch, npc.Role, new Vector2(box.X + 14, box.Y + 25), TextMuted, 1.38f, shadow: false);
         }
 
-        // Sleek rounded health bars above damaged enemies
-        foreach (var e in combat.Enemies)
+        // Sleek rounded health bars above enemies (respects EnemyHealthBars setting)
+        if (settings.EnemyHealthBars != EnemyHealthBarMode.Off)
         {
-            if (e.IsDead || e.Health >= e.MaxHealth) continue;
-            if (!camera.TryWorldToScreen(e.Position + Vector3.Up * (2.45f * e.Scale), vp, out var screenPos)) continue;
+            foreach (var e in combat.Enemies)
+            {
+                if (e.IsDead) continue;
+                if (settings.EnemyHealthBars == EnemyHealthBarMode.Damaged && e.Health >= e.MaxHealth) continue;
+                if (!camera.TryWorldToScreen(e.Position + Vector3.Up * (2.45f * e.Scale), vp, out var screenPos)) continue;
 
-            int w = e.Kind == EnemyKind.CryptWardenBoss ? 98 : e.IsElite ? 64 : 50;
-            int h = e.Kind == EnemyKind.CryptWardenBoss ? 8 : 6;
-            var bg = new Rectangle((int)screenPos.X - w / 2, (int)screenPos.Y, w, h);
+                int w = e.Kind == EnemyKind.CryptWardenBoss ? 98 : e.IsElite ? 64 : 50;
+                int h = e.Kind == EnemyKind.CryptWardenBoss ? 8 : 6;
+                var bg = new Rectangle((int)screenPos.X - w / 2, (int)screenPos.Y, w, h);
 
-            DrawNineSlice(_roundedTex, bg, new Color(8, 10, 15, 220), 3);
+                DrawNineSlice(_roundedTex, bg, new Color(8, 10, 15, 220), 3);
 
-            float pct = Math.Clamp(e.Health / e.MaxHealth, 0f, 1f);
-            int fillW = Math.Max(2, (int)((w - 2) * pct));
-            var fillRect = new Rectangle(bg.X + 1, bg.Y + 1, fillW, h - 2);
-            Color fill = e.Kind == EnemyKind.CryptWardenBoss
-                ? new Color(242, 96, 46)
-                : e.IsElite
-                    ? new Color(242, 182, 54)
-                    : new Color(224, 58, 66);
+                float pct = Math.Clamp(e.Health / e.MaxHealth, 0f, 1f);
+                int fillW = Math.Max(2, (int)((w - 2) * pct));
+                var fillRect = new Rectangle(bg.X + 1, bg.Y + 1, fillW, h - 2);
+                Color fill = e.Kind == EnemyKind.CryptWardenBoss
+                    ? new Color(242, 96, 46)
+                    : e.IsElite
+                        ? new Color(242, 182, 54)
+                        : new Color(224, 58, 66);
 
-            DrawNineSlice(_roundedTex, fillRect, fill, 2);
-            _spriteBatch.Draw(_barSheenTex, fillRect, new Color(255, 255, 255, 110));
+                DrawNineSlice(_roundedTex, fillRect, fill, 2);
+                _spriteBatch.Draw(_barSheenTex, fillRect, new Color(255, 255, 255, 110));
+            }
         }
 
         // Modern glass loot nameplates with left rarity accent stripe
         foreach (var drop in combat.LootDrops)
         {
             if (!drop.Landed) continue;
-            bool show = combat.ShowLootLabels
+            bool show = settings.AlwaysShowLoot
+                || combat.ShowLootLabels
                 || drop == combat.HoveredLoot
                 || drop.Item.Rarity >= ItemRarity.Rare;
             if (!show) continue;
@@ -260,14 +364,17 @@ public sealed class HudRenderer : IDisposable
         }
 
         // Crisp anti-aliased floating damage & status numbers
-        foreach (var ft in combat.FloatingTexts)
+        if (settings.ShowDamageNumbers)
         {
-            if (!camera.TryWorldToScreen(ft.WorldPosition, vp, out var screenPos)) continue;
-            float t = Math.Clamp(ft.Age / ft.Lifetime, 0f, 1f);
-            float alpha = 1f - t * t;
-            float pop = t < 0.14f ? MathHelper.Lerp(1.22f, 1f, t / 0.14f) : 1f;
-            var col = new Color(ft.Color.R, ft.Color.G, ft.Color.B, (int)(alpha * 255f));
-            _font.DrawCentered(_spriteBatch, ft.Text, screenPos, col, ft.Scale * pop);
+            foreach (var ft in combat.FloatingTexts)
+            {
+                if (!camera.TryWorldToScreen(ft.WorldPosition, vp, out var screenPos)) continue;
+                float t = Math.Clamp(ft.Age / ft.Lifetime, 0f, 1f);
+                float alpha = 1f - t * t;
+                float pop = t < 0.14f ? MathHelper.Lerp(1.22f, 1f, t / 0.14f) : 1f;
+                var col = new Color(ft.Color.R, ft.Color.G, ft.Color.B, (int)(alpha * 255f));
+                _font.DrawCentered(_spriteBatch, ft.Text, screenPos, col, ft.Scale * pop);
+            }
         }
     }
 
@@ -917,6 +1024,23 @@ public sealed class HudRenderer : IDisposable
         _font.DrawCentered(_spriteBatch, rightTag, new Vector2(pill.Center.X, pill.Center.Y), equipHint ? GoldAccent : TextMuted, 1.35f, shadow: false);
     }
 
+    private void DrawFpsBadge(Viewport vp, float currentFps)
+    {
+        int fpsInt = Math.Max(0, (int)MathF.Round(currentFps));
+        Color fpsColor = fpsInt >= 55
+            ? new Color(116, 236, 178)
+            : fpsInt >= 30
+                ? GoldAccent
+                : new Color(242, 92, 92);
+
+        var pill = new Rectangle(20, vp.Height - 54, 126, 34);
+        DrawGlassCard(pill, GlassFill, BorderSubtle, corner: 9, shadowAlpha: 110);
+        _font.Draw(_spriteBatch, "FPS", new Vector2(pill.X + 14, pill.Y + 10), TextMuted, 1.45f, shadow: false);
+        string val = $"{fpsInt}";
+        Vector2 valSize = _font.Measure(val, 1.85f);
+        _font.Draw(_spriteBatch, val, new Vector2(pill.Right - 14 - valSize.X, pill.Y + 8), fpsColor, 1.85f);
+    }
+
     private void DrawTitleOverlay(Viewport vp, float totalTime, Point mousePoint)
     {
         // Soft atmospheric dark scrim
@@ -925,11 +1049,11 @@ public sealed class HudRenderer : IDisposable
         // Ambient warm ember glow behind title card
         _spriteBatch.Draw(
             _glowTex,
-            new Rectangle(vp.Width / 2 - 360, (int)(vp.Height * 0.22f) - 90, 720, 380),
+            new Rectangle(vp.Width / 2 - 360, (int)(vp.Height * 0.20f) - 90, 720, 400),
             new Color(235, 134, 52, 46));
 
         int cardW = Math.Min(740, vp.Width - 48);
-        int cardH = 330;
+        int cardH = 388;
         var card = new Rectangle((vp.Width - cardW) / 2, (vp.Height - cardH) / 2 - 16, cardW, cardH);
 
         DrawGlassCard(card, new Color(11, 13, 21, 224), BorderAccent, corner: 16, shadowAlpha: 185);
@@ -942,25 +1066,32 @@ public sealed class HudRenderer : IDisposable
         _font.DrawCentered(_spriteBatch, "ACTION RPG PROTOTYPE  •  V0.0.4", new Vector2(verPill.Center.X, verPill.Center.Y), GoldAccent, 1.45f, shadow: false);
 
         // Hero title
-        _font.DrawCentered(_spriteBatch, "SANCTUM OF ASHES", new Vector2(card.Center.X, card.Y + 100), Color.White, 4.4f);
-        _font.DrawCentered(_spriteBatch, "ASHEHAVEN & THE OUTER WILDS  •  SLAY THE WARDEN", new Vector2(card.Center.X, card.Y + 146), TextMuted, 1.75f);
+        _font.DrawCentered(_spriteBatch, "SANCTUM OF ASHES", new Vector2(card.Center.X, card.Y + 98), Color.White, 4.4f);
+        _font.DrawCentered(_spriteBatch, "ASHEHAVEN & THE OUTER WILDS  •  SLAY THE WARDEN", new Vector2(card.Center.X, card.Y + 144), TextMuted, 1.75f);
 
         // Modern animated CTA pill button
-        var startBtn = new Rectangle(card.Center.X - 180, card.Y + 190, 360, 54);
-        bool hovered = startBtn.Contains(mousePoint);
+        _titleStartButton = new Rectangle(card.Center.X - 180, card.Y + 186, 360, 54);
+        bool startHovered = _titleStartButton.Contains(mousePoint);
         float pulse = 0.84f + MathF.Sin(totalTime * 3.2f) * 0.16f;
 
         _spriteBatch.Draw(
             _glowTex,
-            new Rectangle(startBtn.X - 24, startBtn.Y - 18, startBtn.Width + 48, startBtn.Height + 36),
-            WithAlpha(EmberAccent, (int)((hovered ? 115 : 75) * pulse)));
+            new Rectangle(_titleStartButton.X - 24, _titleStartButton.Y - 18, _titleStartButton.Width + 48, _titleStartButton.Height + 36),
+            WithAlpha(EmberAccent, (int)((startHovered ? 115 : 75) * pulse)));
 
-        DrawNineSlice(_roundedTex, startBtn, hovered ? new Color(235, 128, 54, 245) : new Color(212, 104, 42, 232), 12);
-        _spriteBatch.Draw(_barSheenTex, new Rectangle(startBtn.X + 2, startBtn.Y + 2, startBtn.Width - 4, startBtn.Height / 2), new Color(255, 255, 255, 120));
-        DrawNineSlice(_roundedBorderTex, startBtn, new Color(255, 222, 160, hovered ? 245 : 185), 12);
-        _font.DrawCentered(_spriteBatch, "ENTER ASHEHAVEN", new Vector2(startBtn.Center.X, startBtn.Center.Y), Color.White, 2.05f);
+        DrawNineSlice(_roundedTex, _titleStartButton, startHovered ? new Color(235, 128, 54, 245) : new Color(212, 104, 42, 232), 12);
+        _spriteBatch.Draw(_barSheenTex, new Rectangle(_titleStartButton.X + 2, _titleStartButton.Y + 2, _titleStartButton.Width - 4, _titleStartButton.Height / 2), new Color(255, 255, 255, 120));
+        DrawNineSlice(_roundedBorderTex, _titleStartButton, new Color(255, 222, 160, startHovered ? 245 : 185), 12);
+        _font.DrawCentered(_spriteBatch, "ENTER ASHEHAVEN", new Vector2(_titleStartButton.Center.X, _titleStartButton.Center.Y), Color.White, 2.05f);
 
-        _font.DrawCentered(_spriteBatch, "PRESS ENTER, SPACE, OR CLICK TO BEGIN", new Vector2(card.Center.X, card.Bottom - 32), TextMuted, 1.48f, shadow: false);
+        // Secondary Settings button
+        _titleSettingsButton = new Rectangle(card.Center.X - 140, _titleStartButton.Bottom + 14, 280, 44);
+        bool settingsHovered = _titleSettingsButton.Contains(mousePoint);
+        DrawNineSlice(_roundedTex, _titleSettingsButton, settingsHovered ? GlassCardHover : GlassCardFill, 10);
+        DrawNineSlice(_roundedBorderTex, _titleSettingsButton, settingsHovered ? GoldAccent : BorderSubtle, 10);
+        _font.DrawCentered(_spriteBatch, "SETTINGS", new Vector2(_titleSettingsButton.Center.X, _titleSettingsButton.Center.Y), settingsHovered ? GoldAccent : TextPrimary, 1.85f);
+
+        _font.DrawCentered(_spriteBatch, "ENTER TO PLAY  •  O FOR SETTINGS", new Vector2(card.Center.X, card.Bottom - 26), TextMuted, 1.45f, shadow: false);
 
         // Clean bottom controls pill
         var ctrlPill = new Rectangle((vp.Width - 920) / 2, card.Bottom + 24, Math.Min(920, vp.Width - 36), 42);
@@ -973,6 +1104,388 @@ public sealed class HudRenderer : IDisposable
             new Color(196, 204, 224),
             1.45f,
             shadow: false);
+    }
+
+    private void DrawPausedOverlay(Viewport vp, CombatSystem combat, Point mousePoint)
+    {
+        DrawRect(new Rectangle(0, 0, vp.Width, vp.Height), new Color(6, 8, 14, 178));
+
+        int w = 600;
+        int h = 344;
+        var box = new Rectangle((vp.Width - w) / 2, (vp.Height - h) / 2, w, h);
+
+        _spriteBatch.Draw(_glowTex, new Rectangle(box.X - 40, box.Y - 30, box.Width + 80, box.Height + 60), WithAlpha(GoldAccent, 42));
+        DrawGlassCard(box, GlassFillDeep, WithAlpha(GoldAccent, 195), corner: 16, shadowAlpha: 190);
+        DrawRect(new Rectangle(box.X + 24, box.Y + 1, box.Width - 48, 2), WithAlpha(GoldAccent, 185));
+
+        _font.DrawCentered(_spriteBatch, "GAME PAUSED", new Vector2(box.Center.X, box.Y + 46), GoldAccent, 3.1f);
+
+        // Run summary pill row
+        var stats = combat.Player.Stats;
+        int pillW = 126;
+        int pillGap = 12;
+        int rowW = pillW * 4 + pillGap * 3;
+        int startX = box.Center.X - rowW / 2;
+        int rowY = box.Y + 86;
+
+        string shortZone = combat.CurrentRegion switch
+        {
+            WorldRegion.Ashehaven => "TOWN",
+            WorldRegion.AshenMoors => "MOORS",
+            WorldRegion.WhisperingWoods => "WOODS",
+            WorldRegion.SunkenGraveyard => "CRYPT",
+            WorldRegion.RuinedCathedral => "BOSS",
+            _ => "WILDS"
+        };
+        DrawMiniStatCard(new Rectangle(startX + (pillW + pillGap) * 0, rowY, pillW, 50), "ZONE", shortZone, GoldAccent);
+        DrawMiniStatCard(new Rectangle(startX + (pillW + pillGap) * 1, rowY, pillW, 50), "LEVEL", $"{stats.Level}", TextPrimary);
+        DrawMiniStatCard(new Rectangle(startX + (pillW + pillGap) * 2, rowY, pillW, 50), "SLAIN", $"{stats.Kills}", new Color(238, 118, 118));
+        DrawMiniStatCard(new Rectangle(startX + (pillW + pillGap) * 3, rowY, pillW, 50), "GOLD", $"{stats.Gold}", new Color(246, 206, 98));
+
+        // 2x2 Action Button Grid: RESUME | SETTINGS, RESTART RUN | EXIT GAME
+        int btnGap = 12;
+        int btnW = (rowW - btnGap) / 2;
+        int btnH = 46;
+        int btnRow1Y = box.Y + 158;
+        int btnRow2Y = btnRow1Y + btnH + btnGap;
+
+        _pauseResumeButton = new Rectangle(startX, btnRow1Y, btnW, btnH);
+        _pauseSettingsButton = new Rectangle(startX + btnW + btnGap, btnRow1Y, btnW, btnH);
+        _pauseRestartButton = new Rectangle(startX, btnRow2Y, btnW, btnH);
+        _pauseExitButton = new Rectangle(startX + btnW + btnGap, btnRow2Y, btnW, btnH);
+
+        DrawActionButton(_pauseResumeButton, "RESUME", _pauseResumeButton.Contains(mousePoint), primary: true, GoldAccent);
+        DrawActionButton(_pauseSettingsButton, "SETTINGS", _pauseSettingsButton.Contains(mousePoint), primary: false, GoldAccent);
+        DrawActionButton(_pauseRestartButton, "RESTART RUN", _pauseRestartButton.Contains(mousePoint), primary: false, new Color(240, 168, 86));
+        DrawActionButton(_pauseExitButton, "EXIT GAME", _pauseExitButton.Contains(mousePoint), primary: false, new Color(238, 86, 86));
+
+        _font.DrawCentered(
+            _spriteBatch,
+            "ESC RESUME   •   O SETTINGS   •   R RESTART RUN",
+            new Vector2(box.Center.X, box.Bottom - 30),
+            TextMuted,
+            1.45f,
+            shadow: false);
+    }
+
+    private void DrawSettingsOverlay(Viewport vp, GameSettings settings, SettingsTab activeTab, Point mousePoint)
+    {
+        _settingsControls.Clear();
+
+        DrawRect(new Rectangle(0, 0, vp.Width, vp.Height), new Color(5, 7, 13, 192));
+
+        int w = Math.Min(780, vp.Width - 40);
+        int h = Math.Min(662, vp.Height - 36);
+        var panel = new Rectangle((vp.Width - w) / 2, (vp.Height - h) / 2, w, h);
+
+        _spriteBatch.Draw(_glowTex, new Rectangle(panel.X - 42, panel.Y - 30, panel.Width + 84, panel.Height + 60), WithAlpha(GoldAccent, 36));
+        DrawGlassCard(panel, GlassFillDeep, BorderAccent, corner: 16, shadowAlpha: 200);
+        DrawRect(new Rectangle(panel.X + 28, panel.Y + 1, panel.Width - 56, 2), WithAlpha(GoldAccent, 175));
+
+        // Header
+        int padX = 28;
+        int y = panel.Y + 22;
+        _font.Draw(_spriteBatch, "SETTINGS", new Vector2(panel.X + padX, y), GoldAccent, 2.65f);
+
+        var escBadge = new Rectangle(panel.Right - padX - 118, y + 1, 118, 28);
+        DrawNineSlice(_roundedTex, escBadge, GlassCardFill, 7);
+        DrawNineSlice(_roundedBorderTex, escBadge, BorderSubtle, 7);
+        _font.DrawCentered(_spriteBatch, "ESC CLOSE", new Vector2(escBadge.Center.X, escBadge.Center.Y), TextMuted, 1.38f, shadow: false);
+        y += 42;
+
+        // Section Tabs: 1. Graphics / Display | 2. Game Options
+        int tabGap = 12;
+        int tabW = (w - padX * 2 - tabGap) / 2;
+        int tabH = 44;
+        _settingsTabGraphicsRect = new Rectangle(panel.X + padX, y, tabW, tabH);
+        _settingsTabGameplayRect = new Rectangle(panel.X + padX + tabW + tabGap, y, tabW, tabH);
+
+        DrawSettingsTabButton(_settingsTabGraphicsRect, "GRAPHICS / DISPLAY", activeTab == SettingsTab.Graphics, _settingsTabGraphicsRect.Contains(mousePoint));
+        DrawSettingsTabButton(_settingsTabGameplayRect, "GAME OPTIONS", activeTab == SettingsTab.Gameplay, _settingsTabGameplayRect.Contains(mousePoint));
+        y += tabH + 16;
+
+        // Interactive Option Rows (7 rows per section)
+        int rowX = panel.X + padX;
+        int rowW = w - padX * 2;
+        int rowH = 56;
+        int rowGap = 7;
+
+        if (activeTab == SettingsTab.Graphics)
+        {
+            DrawStepperRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "DISPLAY MODE",
+                "WINDOWED, BORDERLESS, OR FULLSCREEN",
+                settings.DisplayModeLabel,
+                () => settings.DisplayMode = (DisplayModeOption)(((int)settings.DisplayMode + 2) % 3),
+                () => settings.DisplayMode = (DisplayModeOption)(((int)settings.DisplayMode + 1) % 3),
+                requiresDisplayApply: true,
+                mousePoint);
+            y += rowH + rowGap;
+
+            DrawStepperRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "RESOLUTION",
+                "WINDOW & FULLSCREEN BACKBUFFER SIZE",
+                settings.ResolutionLabel,
+                () => settings.ResolutionIndex = (settings.ResolutionIndex + GameSettings.ResolutionPresets.Length - 1) % GameSettings.ResolutionPresets.Length,
+                () => settings.ResolutionIndex = (settings.ResolutionIndex + 1) % GameSettings.ResolutionPresets.Length,
+                requiresDisplayApply: true,
+                mousePoint);
+            y += rowH + rowGap;
+
+            DrawToggleRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "VSYNC",
+                "SYNC FRAME RATE TO MONITOR REFRESH",
+                settings.VSync,
+                () => settings.VSync = !settings.VSync,
+                requiresDisplayApply: true,
+                mousePoint);
+            y += rowH + rowGap;
+
+            DrawToggleRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "ANTI-ALIASING",
+                "MULTISAMPLE EDGE SMOOTHING (MSAA)",
+                settings.AntiAliasing,
+                () => settings.AntiAliasing = !settings.AntiAliasing,
+                requiresDisplayApply: true,
+                mousePoint);
+            y += rowH + rowGap;
+
+            DrawStepperRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "BRIGHTNESS",
+                "WORLD AMBIENT & DIRECTIONAL LIGHTING",
+                $"{(int)MathF.Round(settings.Brightness * 100f)}%",
+                () => settings.Brightness = MathF.Max(0.7f, settings.Brightness - 0.1f),
+                () => settings.Brightness = MathF.Min(1.4f, settings.Brightness + 0.1f),
+                requiresDisplayApply: false,
+                mousePoint);
+            y += rowH + rowGap;
+
+            DrawToggleRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "ATMOSPHERIC FOG",
+                "DISTANCE HAZE ACROSS THE OUTER WILDS",
+                settings.AtmosphericFog,
+                () => settings.AtmosphericFog = !settings.AtmosphericFog,
+                requiresDisplayApply: false,
+                mousePoint);
+            y += rowH + rowGap;
+
+            DrawToggleRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "FPS COUNTER",
+                "SHOW LIVE FRAME RATE IN BOTTOM-LEFT",
+                settings.ShowFps,
+                () => settings.ShowFps = !settings.ShowFps,
+                requiresDisplayApply: false,
+                mousePoint);
+        }
+        else
+        {
+            DrawStepperRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "MASTER VOLUME",
+                "PROCEDURAL COMBAT & UI SOUND LEVEL",
+                $"{(int)MathF.Round(settings.MasterVolume * 100f)}%",
+                () => settings.MasterVolume = MathF.Max(0f, settings.MasterVolume - 0.1f),
+                () => settings.MasterVolume = MathF.Min(1f, settings.MasterVolume + 0.1f),
+                requiresDisplayApply: false,
+                mousePoint);
+            y += rowH + rowGap;
+
+            DrawToggleRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "SCREEN SHAKE",
+                "CAMERA IMPACT SHAKE ON HEAVY HITS",
+                settings.ScreenShake,
+                () => settings.ScreenShake = !settings.ScreenShake,
+                requiresDisplayApply: false,
+                mousePoint);
+            y += rowH + rowGap;
+
+            DrawStepperRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "CAMERA ZOOM SPEED",
+                "MOUSE WHEEL ZOOM SENSITIVITY",
+                settings.ZoomSpeedLabel,
+                () => settings.CameraZoomSpeedIndex = (settings.CameraZoomSpeedIndex + GameSettings.ZoomSpeedPresets.Length - 1) % GameSettings.ZoomSpeedPresets.Length,
+                () => settings.CameraZoomSpeedIndex = (settings.CameraZoomSpeedIndex + 1) % GameSettings.ZoomSpeedPresets.Length,
+                requiresDisplayApply: false,
+                mousePoint);
+            y += rowH + rowGap;
+
+            DrawToggleRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "FLOATING NUMBERS",
+                "SHOW DAMAGE, CRIT, & HEAL NUMBERS",
+                settings.ShowDamageNumbers,
+                () => settings.ShowDamageNumbers = !settings.ShowDamageNumbers,
+                requiresDisplayApply: false,
+                mousePoint);
+            y += rowH + rowGap;
+
+            DrawStepperRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "ENEMY HEALTH BARS",
+                "DAMAGED, ALWAYS VISIBLE, OR OFF",
+                settings.EnemyHealthBarLabel,
+                () => settings.EnemyHealthBars = (EnemyHealthBarMode)(((int)settings.EnemyHealthBars + 2) % 3),
+                () => settings.EnemyHealthBars = (EnemyHealthBarMode)(((int)settings.EnemyHealthBars + 1) % 3),
+                requiresDisplayApply: false,
+                mousePoint);
+            y += rowH + rowGap;
+
+            DrawToggleRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "ALWAYS SHOW LOOT",
+                "KEEP ALL GROUND LOOT LABELS VISIBLE",
+                settings.AlwaysShowLoot,
+                () => settings.AlwaysShowLoot = !settings.AlwaysShowLoot,
+                requiresDisplayApply: false,
+                mousePoint);
+            y += rowH + rowGap;
+
+            DrawToggleRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "SHOW MINIMAP",
+                "DISPLAY CIRCULAR RADAR IN TOP-RIGHT",
+                settings.ShowMinimap,
+                () => settings.ShowMinimap = !settings.ShowMinimap,
+                requiresDisplayApply: false,
+                mousePoint);
+        }
+
+        // Footer actions: RESET DEFAULTS | SAVED AUTOMATICALLY | DONE
+        int footerY = panel.Bottom - 62;
+        DrawRect(new Rectangle(panel.X + padX, footerY - 12, w - padX * 2, 1), new Color(255, 255, 255, 24));
+
+        _settingsResetButton = new Rectangle(panel.X + padX, footerY, 206, 42);
+        _settingsCloseButton = new Rectangle(panel.Right - padX - 156, footerY, 156, 42);
+
+        DrawActionButton(_settingsResetButton, "RESET DEFAULTS", _settingsResetButton.Contains(mousePoint), primary: false, new Color(238, 128, 96));
+        _font.DrawCentered(_spriteBatch, "CHANGES SAVE AUTOMATICALLY", new Vector2(panel.Center.X + 24, footerY + 21), TextMuted, 1.38f, shadow: false);
+        DrawActionButton(_settingsCloseButton, "DONE", _settingsCloseButton.Contains(mousePoint), primary: true, GoldAccent);
+    }
+
+    private void DrawSettingsTabButton(Rectangle rect, string label, bool active, bool hovered)
+    {
+        Color fill = active
+            ? new Color(46, 38, 28, 240)
+            : hovered
+                ? GlassCardHover
+                : GlassCardFill;
+        Color border = active ? GoldAccent : hovered ? WithAlpha(GoldAccent, 150) : BorderSubtle;
+
+        DrawNineSlice(_roundedTex, rect, fill, 10);
+        if (active)
+        {
+            DrawRect(new Rectangle(rect.X + 18, rect.Bottom - 3, rect.Width - 36, 2), GoldAccent);
+        }
+        DrawNineSlice(_roundedBorderTex, rect, border, 10);
+        _font.DrawCentered(_spriteBatch, label, new Vector2(rect.Center.X, rect.Center.Y), active ? GoldAccent : hovered ? Color.White : TextMuted, 1.72f);
+    }
+
+    private void DrawToggleRow(
+        Rectangle row,
+        string label,
+        string description,
+        bool value,
+        Action toggleAction,
+        bool requiresDisplayApply,
+        Point mousePoint)
+    {
+        bool rowHovered = row.Contains(mousePoint);
+        DrawNineSlice(_roundedTex, row, rowHovered ? new Color(24, 28, 42, 224) : GlassCardFill, 10);
+        DrawNineSlice(_roundedBorderTex, row, rowHovered ? WithAlpha(GoldAccent, 125) : new Color(72, 80, 104, 115), 10);
+
+        _font.Draw(_spriteBatch, label, new Vector2(row.X + 16, row.Y + 10), TextPrimary, 1.65f);
+        _font.Draw(_spriteBatch, description, new Vector2(row.X + 16, row.Y + 32), TextMuted, 1.35f, shadow: false);
+
+        var pill = new Rectangle(row.Right - 134, row.Y + 10, 118, row.Height - 20);
+        bool pillHovered = pill.Contains(mousePoint);
+        Color activeFill = new Color(36, 118, 86, pillHovered ? 245 : 225);
+        Color inactiveFill = new Color(32, 36, 48, pillHovered ? 240 : 215);
+        Color activeBorder = new Color(110, 238, 178, pillHovered ? 245 : 195);
+        Color inactiveBorder = pillHovered ? BorderAccent : BorderSubtle;
+
+        DrawNineSlice(_roundedTex, pill, value ? activeFill : inactiveFill, 9);
+        DrawNineSlice(_roundedBorderTex, pill, value ? activeBorder : inactiveBorder, 9);
+        _font.DrawCentered(
+            _spriteBatch,
+            value ? "ON" : "OFF",
+            new Vector2(pill.Center.X, pill.Center.Y),
+            value ? Color.White : TextMuted,
+            1.65f);
+
+        _settingsControls.Add((row, toggleAction, requiresDisplayApply));
+    }
+
+    private void DrawStepperRow(
+        Rectangle row,
+        string label,
+        string description,
+        string valueText,
+        Action decrementAction,
+        Action incrementAction,
+        bool requiresDisplayApply,
+        Point mousePoint)
+    {
+        bool rowHovered = row.Contains(mousePoint);
+        DrawNineSlice(_roundedTex, row, rowHovered ? new Color(24, 28, 42, 224) : GlassCardFill, 10);
+        DrawNineSlice(_roundedBorderTex, row, rowHovered ? WithAlpha(GoldAccent, 125) : new Color(72, 80, 104, 115), 10);
+
+        _font.Draw(_spriteBatch, label, new Vector2(row.X + 16, row.Y + 10), TextPrimary, 1.65f);
+        _font.Draw(_spriteBatch, description, new Vector2(row.X + 16, row.Y + 32), TextMuted, 1.35f, shadow: false);
+
+        int ctrlH = row.Height - 20;
+        int ctrlY = row.Y + 10;
+        int btnW = 38;
+        int valW = 148;
+        int gap = 6;
+        int totalCtrlW = btnW * 2 + valW + gap * 2;
+        int ctrlX = row.Right - 16 - totalCtrlW;
+
+        var decRect = new Rectangle(ctrlX, ctrlY, btnW, ctrlH);
+        var valRect = new Rectangle(decRect.Right + gap, ctrlY, valW, ctrlH);
+        var incRect = new Rectangle(valRect.Right + gap, ctrlY, btnW, ctrlH);
+
+        bool decHovered = decRect.Contains(mousePoint);
+        bool incHovered = incRect.Contains(mousePoint);
+
+        DrawNineSlice(_roundedTex, decRect, decHovered ? GlassCardHover : new Color(14, 17, 26, 230), 8);
+        DrawNineSlice(_roundedBorderTex, decRect, decHovered ? GoldAccent : BorderSubtle, 8);
+        _font.DrawCentered(_spriteBatch, "-", new Vector2(decRect.Center.X, decRect.Center.Y), decHovered ? GoldAccent : TextPrimary, 2.0f);
+
+        DrawNineSlice(_roundedTex, valRect, new Color(12, 15, 24, 230), 8);
+        DrawNineSlice(_roundedBorderTex, valRect, new Color(96, 106, 134, 120), 8);
+        _font.DrawCentered(_spriteBatch, valueText, new Vector2(valRect.Center.X, valRect.Center.Y), GoldAccent, 1.55f);
+
+        DrawNineSlice(_roundedTex, incRect, incHovered ? GlassCardHover : new Color(14, 17, 26, 230), 8);
+        DrawNineSlice(_roundedBorderTex, incRect, incHovered ? GoldAccent : BorderSubtle, 8);
+        _font.DrawCentered(_spriteBatch, "+", new Vector2(incRect.Center.X, incRect.Center.Y), incHovered ? GoldAccent : TextPrimary, 2.0f);
+
+        _settingsControls.Add((decRect, decrementAction, requiresDisplayApply));
+        _settingsControls.Add((incRect, incrementAction, requiresDisplayApply));
+    }
+
+    private void DrawActionButton(Rectangle rect, string label, bool hovered, bool primary, Color accent)
+    {
+        if (primary)
+        {
+            DrawNineSlice(_roundedTex, rect, hovered ? new Color(235, 128, 54, 245) : new Color(206, 102, 42, 232), 10);
+            _spriteBatch.Draw(_barSheenTex, new Rectangle(rect.X + 2, rect.Y + 2, rect.Width - 4, rect.Height / 2), new Color(255, 255, 255, 110));
+            DrawNineSlice(_roundedBorderTex, rect, new Color(255, 224, 165, hovered ? 245 : 185), 10);
+            _font.DrawCentered(_spriteBatch, label, new Vector2(rect.Center.X, rect.Center.Y), Color.White, 1.75f);
+            return;
+        }
+
+        DrawNineSlice(_roundedTex, rect, hovered ? GlassCardHover : GlassCardFill, 10);
+        DrawNineSlice(_roundedBorderTex, rect, hovered ? accent : BorderSubtle, 10);
+        _font.DrawCentered(_spriteBatch, label, new Vector2(rect.Center.X, rect.Center.Y), hovered ? accent : TextPrimary, 1.65f);
     }
 
     private void DrawModalBanner(Viewport vp, string title, string subtitle, Color accent, CombatSystem combat)
