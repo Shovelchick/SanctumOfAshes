@@ -20,10 +20,15 @@ public sealed class PlayerEntity
     public float Mana;
 
     public float WalkCycle;
+    public float MoveBlend;
     public float SwingTimer;
     public float SwingDuration = 0.28f;
     public int SwingCombo;
+    public bool IsCleaveSwing;
+    public float CastAnimTimer;
+    public float CastAnimDuration = 0.36f;
     public float HitFlashTimer;
+    public float HitRecoilTimer;
     public float InvulnTimer;
 
     public bool IsWhirlwinding;
@@ -75,12 +80,17 @@ public sealed class EnemyEntity
     public float SpecialTimer;
 
     public float WalkCycle;
+    public float MoveBlend;
     public float AttackAnimTimer;
+    public float AttackAnimDuration = 0.35f;
+    public bool IsSpecialAttack;
     public float HitFlashTimer;
+    public float HitRecoilTimer;
     public float ChillTimer;
     public float SpawnRiseTimer = 0.45f;
     public bool IsDead;
     public float DeathTimer;
+    public float DeathRollSign = 1f;
 }
 
 public sealed class ProjectileEntity
