@@ -25,7 +25,8 @@ public static class ProceduralMeshFactory
             verts.Add(new VertexPositionNormalTexture(p1, normal, new Vector2(uMax, vMax)));
             verts.Add(new VertexPositionNormalTexture(p2, normal, new Vector2(uMax, 0)));
             verts.Add(new VertexPositionNormalTexture(p3, normal, new Vector2(0, 0)));
-            indices.AddRange([start, start + 1, start + 2, start, start + 2, start + 3]);
+            // Clockwise front-facing winding for MonoGame CullCounterClockwise
+            indices.AddRange([start, start + 2, start + 1, start, start + 3, start + 2]);
         }
 
         AddFace(new(-hx, -hy, hz), new(hx, -hy, hz), new(hx, hy, hz), new(-hx, hy, hz), Vector3.Backward, width * uvScale, height * uvScale);
@@ -64,7 +65,8 @@ public static class ProceduralMeshFactory
             verts.Add(new VertexPositionNormalTexture(p1, normal, new Vector2(u1, v1)));
             verts.Add(new VertexPositionNormalTexture(p2, normal, new Vector2(u1, v0)));
             verts.Add(new VertexPositionNormalTexture(p3, normal, new Vector2(u0, v0)));
-            indices.AddRange([s, s + 1, s + 2, s, s + 2, s + 3]);
+            // Clockwise front-facing winding for MonoGame CullCounterClockwise
+            indices.AddRange([s, s + 2, s + 1, s, s + 3, s + 2]);
         }
 
         // Protruding 3D chamfered stone block mounted on +Z (faceSign = +1) or -Z (faceSign = -1)
@@ -322,7 +324,8 @@ public static class ProceduralMeshFactory
             verts.Add(new VertexPositionNormalTexture(p1, normal, new Vector2(u1, v1)));
             verts.Add(new VertexPositionNormalTexture(p2, normal, new Vector2(u1, v0)));
             verts.Add(new VertexPositionNormalTexture(p3, normal, new Vector2(u0, v0)));
-            indices.AddRange([s, s + 1, s + 2, s, s + 2, s + 3]);
+            // Clockwise front-facing winding for MonoGame CullCounterClockwise
+            indices.AddRange([s, s + 2, s + 1, s, s + 3, s + 2]);
         }
 
         void AddQuoin(float yBottom, float sx, float sy, float sz, float topBevel, float uOff, float vOff)
@@ -382,7 +385,8 @@ public static class ProceduralMeshFactory
             new VertexPositionNormalTexture(new Vector3(h, 0f, -h), Vector3.Up, new Vector2(uvRepeat, 0f)),
             new VertexPositionNormalTexture(new Vector3(-h, 0f, -h), Vector3.Up, new Vector2(0f, 0f)),
         };
-        int[] indices = [0, 1, 2, 0, 2, 3];
+        // Clockwise front-facing winding when viewed from +Y
+        int[] indices = [0, 2, 1, 0, 3, 2];
         return new MeshData(device, verts, indices);
     }
 
@@ -433,7 +437,7 @@ public static class ProceduralMeshFactory
                 }
                 for (int i = 0; i < segments; i++)
                 {
-                    indices.AddRange([centerIdx, ringStart + i + 1, ringStart + i]);
+                    indices.AddRange([centerIdx, ringStart + i, ringStart + i + 1]);
                 }
             }
 
@@ -454,7 +458,7 @@ public static class ProceduralMeshFactory
                 }
                 for (int i = 0; i < segments; i++)
                 {
-                    indices.AddRange([centerIdx, ringStart + i, ringStart + i + 1]);
+                    indices.AddRange([centerIdx, ringStart + i + 1, ringStart + i]);
                 }
             }
         }
@@ -584,14 +588,14 @@ public static class ProceduralMeshFactory
             verts.Add(new VertexPositionNormalTexture(top, nTop, new Vector2(0.5f, 0f)));
             verts.Add(new VertexPositionNormalTexture(p1, nTop, new Vector2(1f, 0.6f)));
             verts.Add(new VertexPositionNormalTexture(p0, nTop, new Vector2(0f, 0.6f)));
-            indices.AddRange([s, s + 1, s + 2]);
+            indices.AddRange([s, s + 2, s + 1]);
 
             Vector3 nBot = Vector3.Normalize(Vector3.Cross(p0 - bottom, p1 - bottom));
             int s2 = verts.Count;
             verts.Add(new VertexPositionNormalTexture(bottom, nBot, new Vector2(0.5f, 1f)));
             verts.Add(new VertexPositionNormalTexture(p0, nBot, new Vector2(0f, 0.6f)));
             verts.Add(new VertexPositionNormalTexture(p1, nBot, new Vector2(1f, 0.6f)));
-            indices.AddRange([s2, s2 + 1, s2 + 2]);
+            indices.AddRange([s2, s2 + 2, s2 + 1]);
         }
 
         return new MeshData(device, [.. verts], [.. indices]);
@@ -740,7 +744,7 @@ public static class ProceduralMeshFactory
             verts.Add(new VertexPositionNormalTexture(p1, n, new Vector2(1f, v0)));
             verts.Add(new VertexPositionNormalTexture(p2, n, new Vector2(1f, v1)));
             verts.Add(new VertexPositionNormalTexture(p3, n, new Vector2(0f, v1)));
-            indices.AddRange([s, s + 1, s + 2, s, s + 2, s + 3]);
+            indices.AddRange([s, s + 2, s + 1, s, s + 3, s + 2]);
         }
 
         for (int i = 0; i < stations.Length - 1; i++)
@@ -807,14 +811,14 @@ public static class ProceduralMeshFactory
             verts.Add(new VertexPositionNormalTexture(frontCenter, nf, new Vector2(0.5f, 0.5f)));
             verts.Add(new VertexPositionNormalTexture(f1, nf, new Vector2(0.5f + c1.X, 0.5f - c1.Y)));
             verts.Add(new VertexPositionNormalTexture(f0, nf, new Vector2(0.5f + c0.X, 0.5f - c0.Y)));
-            indices.AddRange([s, s + 1, s + 2]);
+            indices.AddRange([s, s + 2, s + 1]);
 
             Vector3 nb = Vector3.Normalize(Vector3.Cross(b0 - backCenter, b1 - backCenter));
             int sb = verts.Count;
             verts.Add(new VertexPositionNormalTexture(backCenter, nb, new Vector2(0.5f, 0.5f)));
             verts.Add(new VertexPositionNormalTexture(b0, nb, new Vector2(0.5f + c0.X, 0.5f - c0.Y)));
             verts.Add(new VertexPositionNormalTexture(b1, nb, new Vector2(0.5f + c1.X, 0.5f - c1.Y)));
-            indices.AddRange([sb, sb + 1, sb + 2]);
+            indices.AddRange([sb, sb + 2, sb + 1]);
 
             Vector3 nr = Vector3.Normalize(Vector3.Cross(f0 - b0, b1 - b0));
             int sr = verts.Count;
@@ -822,7 +826,7 @@ public static class ProceduralMeshFactory
             verts.Add(new VertexPositionNormalTexture(f0, nr, new Vector2(1f, 0f)));
             verts.Add(new VertexPositionNormalTexture(f1, nr, new Vector2(1f, 1f)));
             verts.Add(new VertexPositionNormalTexture(b1, nr, new Vector2(0f, 1f)));
-            indices.AddRange([sr, sr + 1, sr + 2, sr, sr + 2, sr + 3]);
+            indices.AddRange([sr, sr + 2, sr + 1, sr, sr + 3, sr + 2]);
         }
 
         return new MeshData(device, [.. verts], [.. indices]);

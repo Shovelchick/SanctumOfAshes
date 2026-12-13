@@ -127,9 +127,9 @@ public sealed class WorldRenderer : IDisposable
         };
     }
 
-    public void DrawWorld(IsometricCamera camera, ArenaMap map, CombatSystem combat, float totalTime)
+    public void DrawWorld(IsometricCamera camera, ArenaMap map, CombatSystem combat, GameSettings settings, float totalTime)
     {
-        ConfigureLighting(camera, totalTime);
+        ConfigureLighting(camera, settings, totalTime);
         Vector3 focus = camera.Target;
 
         _device.BlendState = BlendState.Opaque;
@@ -182,34 +182,37 @@ public sealed class WorldRenderer : IDisposable
         return dx * dx + dz * dz <= maxDist * maxDist;
     }
 
-    private void ConfigureLighting(IsometricCamera camera, float totalTime)
+    private void ConfigureLighting(IsometricCamera camera, GameSettings settings, float totalTime)
     {
         float flicker = 0.95f + MathF.Sin(totalTime * 11.3f) * 0.03f + MathF.Sin(totalTime * 19.7f) * 0.02f;
+        float brightness = settings.Brightness;
 
         _litEffect.View = camera.View;
         _litEffect.Projection = camera.Projection;
-        _litEffect.AmbientLightColor = GameConfig.AmbientLightColor.ToVector3();
+        _litEffect.FogEnabled = settings.AtmosphericFog;
+        _litEffect.AmbientLightColor = GameConfig.AmbientLightColor.ToVector3() * brightness;
 
         // Key light: brighter warm gothic torchlight with restrained specular to avoid plastic glare
         _litEffect.DirectionalLight0.Enabled = true;
         _litEffect.DirectionalLight0.Direction = Vector3.Normalize(new Vector3(-0.55f, -0.82f, -0.42f));
-        _litEffect.DirectionalLight0.DiffuseColor = new Vector3(1.22f, 1.02f, 0.82f) * flicker;
+        _litEffect.DirectionalLight0.DiffuseColor = new Vector3(1.22f, 1.02f, 0.82f) * flicker * brightness;
         _litEffect.DirectionalLight0.SpecularColor = new Vector3(0.32f, 0.27f, 0.22f) * flicker;
 
         // Rim light: brighter cool moonlit fill from behind with subtle specular
         _litEffect.DirectionalLight1.Enabled = true;
         _litEffect.DirectionalLight1.Direction = Vector3.Normalize(new Vector3(0.62f, -0.45f, 0.64f));
-        _litEffect.DirectionalLight1.DiffuseColor = new Vector3(0.50f, 0.60f, 0.90f);
+        _litEffect.DirectionalLight1.DiffuseColor = new Vector3(0.50f, 0.60f, 0.90f) * brightness;
         _litEffect.DirectionalLight1.SpecularColor = new Vector3(0.14f, 0.18f, 0.30f);
 
         // Warm ground bounce to lift shadowed undersides
         _litEffect.DirectionalLight2.Enabled = true;
         _litEffect.DirectionalLight2.Direction = Vector3.Normalize(new Vector3(0.1f, 0.95f, -0.25f));
-        _litEffect.DirectionalLight2.DiffuseColor = new Vector3(0.32f, 0.26f, 0.26f);
+        _litEffect.DirectionalLight2.DiffuseColor = new Vector3(0.32f, 0.26f, 0.26f) * brightness;
         _litEffect.DirectionalLight2.SpecularColor = Vector3.Zero;
 
         _unlitEffect.View = camera.View;
         _unlitEffect.Projection = camera.Projection;
+        _unlitEffect.FogEnabled = settings.AtmosphericFog;
     }
 
     private void DrawArena(ArenaMap map, Vector3 focus, float totalTime)
