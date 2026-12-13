@@ -47,34 +47,84 @@ public sealed class WorldRenderer : IDisposable
     private readonly MeshData _cultistHoodMesh;
     private readonly MeshData _demonHeadMesh;
 
-    // Procedural textures
+    // Procedural textures (always available as default / fallback)
     private readonly Texture2D _whiteTex;
-    private readonly Texture2D _floorTex;
-    private readonly Texture2D _wildernessTex;
-    private readonly Texture2D _timberTex;
-    private readonly Texture2D _wallTex;
-    private readonly Texture2D _runeTex;
-    private readonly Texture2D _metalTex;
-    private readonly Texture2D _clothTex;
-    private readonly Texture2D _boneTex;
-    private readonly Texture2D _magmaSkinTex;
+    private readonly Texture2D _procFloorTex;
+    private readonly Texture2D _procWildernessTex;
+    private readonly Texture2D _procTimberTex;
+    private readonly Texture2D _procWallTex;
+    private readonly Texture2D _procRuneTex;
+    private readonly Texture2D _procMetalTex;
+    private readonly Texture2D _procClothTex;
+    private readonly Texture2D _procBoneTex;
+    private readonly Texture2D _procMagmaSkinTex;
     private readonly Texture2D _radialGlowTex;
+
+    // Optional Fancy image textures loaded from Assets/Fancy/
+    private readonly Texture2D? _fancyFloorTex;
+    private readonly Texture2D? _fancyWildernessTex;
+    private readonly Texture2D? _fancyTimberTex;
+    private readonly Texture2D? _fancyHouseWallTex;
+    private readonly Texture2D? _fancyRoofTex;
+    private readonly Texture2D? _fancyWallTex;
+    private readonly Texture2D? _fancyRuneTex;
+    private readonly Texture2D? _fancyMetalTex;
+    private readonly Texture2D? _fancyClothTex;
+    private readonly Texture2D? _fancyBoneTex;
+    private readonly Texture2D? _fancyMagmaSkinTex;
+
+    // Active texture pointers switched live between Procedural and Fancy modes
+    private Texture2D _floorTex;
+    private Texture2D _wildernessTex;
+    private Texture2D _timberTex;
+    private Texture2D _houseWallTex;
+    private Texture2D _roofTex;
+    private Texture2D _wallTex;
+    private Texture2D _runeTex;
+    private Texture2D _metalTex;
+    private Texture2D _clothTex;
+    private Texture2D _boneTex;
+    private Texture2D _magmaSkinTex;
 
     public WorldRenderer(GraphicsDevice device)
     {
         _device = device;
 
         _whiteTex = ProceduralTextureFactory.CreateWhitePixel(device);
-        _floorTex = ProceduralTextureFactory.CreateDungeonFloor(device, 512);
-        _wildernessTex = ProceduralTextureFactory.CreateWildernessFloor(device, 512);
-        _timberTex = ProceduralTextureFactory.CreateTimberPlanks(device, 256);
-        _wallTex = ProceduralTextureFactory.CreateStoneWall(device, 512);
-        _runeTex = ProceduralTextureFactory.CreateSanctuaryRuneDisc(device, 512);
-        _metalTex = ProceduralTextureFactory.CreateMetalArmor(device, 256);
-        _clothTex = ProceduralTextureFactory.CreateClothFabric(device, 256);
-        _boneTex = ProceduralTextureFactory.CreateAgedBone(device, 256);
-        _magmaSkinTex = ProceduralTextureFactory.CreateDemonMagmaSkin(device, 256);
+        _procFloorTex = ProceduralTextureFactory.CreateDungeonFloor(device, 512);
+        _procWildernessTex = ProceduralTextureFactory.CreateWildernessFloor(device, 512);
+        _procTimberTex = ProceduralTextureFactory.CreateTimberPlanks(device, 256);
+        _procWallTex = ProceduralTextureFactory.CreateStoneWall(device, 512);
+        _procRuneTex = ProceduralTextureFactory.CreateSanctuaryRuneDisc(device, 512);
+        _procMetalTex = ProceduralTextureFactory.CreateMetalArmor(device, 256);
+        _procClothTex = ProceduralTextureFactory.CreateClothFabric(device, 256);
+        _procBoneTex = ProceduralTextureFactory.CreateAgedBone(device, 256);
+        _procMagmaSkinTex = ProceduralTextureFactory.CreateDemonMagmaSkin(device, 256);
         _radialGlowTex = ProceduralTextureFactory.CreateRadialGlow(device, 128, 2.0f);
+
+        _fancyFloorTex = FancyAssetLoader.TryLoadTexture(device, "floor.png");
+        _fancyWildernessTex = FancyAssetLoader.TryLoadTexture(device, "wilderness.png");
+        _fancyTimberTex = FancyAssetLoader.TryLoadTexture(device, "timber.png");
+        _fancyHouseWallTex = FancyAssetLoader.TryLoadTexture(device, "house_wall.png");
+        _fancyRoofTex = FancyAssetLoader.TryLoadTexture(device, "roof.png");
+        _fancyWallTex = FancyAssetLoader.TryLoadTexture(device, "wall.png");
+        _fancyRuneTex = FancyAssetLoader.TryLoadTexture(device, "rune.png");
+        _fancyMetalTex = FancyAssetLoader.TryLoadTexture(device, "metal.png");
+        _fancyClothTex = FancyAssetLoader.TryLoadTexture(device, "cloth.png");
+        _fancyBoneTex = FancyAssetLoader.TryLoadTexture(device, "bone.png");
+        _fancyMagmaSkinTex = FancyAssetLoader.TryLoadTexture(device, "magma_skin.png");
+
+        _floorTex = _procFloorTex;
+        _wildernessTex = _procWildernessTex;
+        _timberTex = _procTimberTex;
+        _houseWallTex = _procTimberTex;
+        _roofTex = _procTimberTex;
+        _wallTex = _procWallTex;
+        _runeTex = _procRuneTex;
+        _metalTex = _procMetalTex;
+        _clothTex = _procClothTex;
+        _boneTex = _procBoneTex;
+        _magmaSkinTex = _procMagmaSkinTex;
 
         _floorMesh = ProceduralMeshFactory.CreateFloorQuad(device, GameConfig.WorldHalfSize * 2f + 16f, 44f);
         _townFloorMesh = ProceduralMeshFactory.CreateFloorQuad(device, 46f, 9f);
@@ -127,8 +177,25 @@ public sealed class WorldRenderer : IDisposable
         };
     }
 
+    private void SelectActiveTextures(GraphicsStyleOption style)
+    {
+        bool fancy = style == GraphicsStyleOption.Fancy;
+        _floorTex = (fancy ? _fancyFloorTex : null) ?? _procFloorTex;
+        _wildernessTex = (fancy ? _fancyWildernessTex : null) ?? _procWildernessTex;
+        _timberTex = (fancy ? _fancyTimberTex : null) ?? _procTimberTex;
+        _houseWallTex = (fancy ? _fancyHouseWallTex : null) ?? _timberTex;
+        _roofTex = (fancy ? _fancyRoofTex : null) ?? _timberTex;
+        _wallTex = (fancy ? _fancyWallTex : null) ?? _procWallTex;
+        _runeTex = (fancy ? _fancyRuneTex : null) ?? _procRuneTex;
+        _metalTex = (fancy ? _fancyMetalTex : null) ?? _procMetalTex;
+        _clothTex = (fancy ? _fancyClothTex : null) ?? _procClothTex;
+        _boneTex = (fancy ? _fancyBoneTex : null) ?? _procBoneTex;
+        _magmaSkinTex = (fancy ? _fancyMagmaSkinTex : null) ?? _procMagmaSkinTex;
+    }
+
     public void DrawWorld(IsometricCamera camera, ArenaMap map, CombatSystem combat, GameSettings settings, float totalTime)
     {
+        SelectActiveTextures(settings.GraphicsStyle);
         ConfigureLighting(camera, settings, totalTime);
         Vector3 focus = camera.Target;
 
@@ -422,14 +489,19 @@ public sealed class WorldRenderer : IDisposable
             Matrix.CreateScale(w + 0.42f, 0.78f, d + 0.42f) * rot * Matrix.CreateTranslation(pos + Vector3.Up * 0.39f),
             _wallTex, new Color(188, 186, 198), specularPower: 12f);
 
-        // Main timber-framed walls
+        bool fancyHouseWalls = _houseWallTex == _fancyHouseWallTex && _fancyHouseWallTex is not null;
+        bool fancyRoof = _roofTex == _fancyRoofTex && _fancyRoofTex is not null;
+        bool fancyTimber = _timberTex == _fancyTimberTex && _fancyTimberTex is not null;
+
+        // Main timber-framed walls (dedicated Tudor plaster/timber texture in Fancy mode)
         float wallH = h - 0.65f;
+        Color wallColor = fancyHouseWalls ? Color.Lerp(Color.White, b.WallTint, 0.22f) : b.WallTint;
         DrawLit(_boxMesh,
             Matrix.CreateScale(w, wallH, d) * rot * Matrix.CreateTranslation(pos + Vector3.Up * (0.72f + wallH * 0.5f)),
-            _timberTex, b.WallTint, specularPower: 12f);
+            _houseWallTex, wallColor, specularPower: 12f);
 
         // Dark oak corner posts
-        Color beamCol = new(78, 56, 44);
+        Color beamCol = fancyTimber ? new Color(188, 168, 152) : new Color(78, 56, 44);
         float hx = w * 0.5f;
         float hz = d * 0.5f;
         Vector3[] corners = [new(-hx, 0, -hz), new(hx, 0, -hz), new(-hx, 0, hz), new(hx, 0, hz)];
@@ -440,22 +512,23 @@ public sealed class WorldRenderer : IDisposable
                 _timberTex, beamCol, specularPower: 12f);
         }
 
-        // Pitched gable roof (two angled eaves + ridge beam)
+        // Pitched gable roof (dedicated slate shingle texture in Fancy mode)
         float roofBaseY = h + 0.05f;
         float slopeSpan = d * 0.64f;
         float slopePitch = 0.46f;
+        Color roofColor = fancyRoof ? Color.Lerp(Color.White, b.RoofTint, 0.28f) : b.RoofTint;
         DrawLit(_boxMesh,
             Matrix.CreateScale(w + 0.9f, 0.28f, slopeSpan)
             * Matrix.CreateRotationX(slopePitch)
             * Matrix.CreateTranslation(0f, roofBaseY + d * 0.14f, d * 0.27f)
             * rot * Matrix.CreateTranslation(pos),
-            _timberTex, b.RoofTint, specularPower: 14f);
+            _roofTex, roofColor, specularPower: 16f);
         DrawLit(_boxMesh,
             Matrix.CreateScale(w + 0.9f, 0.28f, slopeSpan)
             * Matrix.CreateRotationX(-slopePitch)
             * Matrix.CreateTranslation(0f, roofBaseY + d * 0.14f, -d * 0.27f)
             * rot * Matrix.CreateTranslation(pos),
-            _timberTex, b.RoofTint, specularPower: 14f);
+            _roofTex, roofColor, specularPower: 16f);
         DrawLit(_boxMesh,
             Matrix.CreateScale(w + 1.05f, 0.34f, 0.38f)
             * Matrix.CreateTranslation(0f, roofBaseY + d * 0.28f, 0f)
@@ -467,16 +540,17 @@ public sealed class WorldRenderer : IDisposable
             Matrix.CreateScale(0.95f, 2.3f, 0.95f)
             * Matrix.CreateTranslation(w * 0.28f, roofBaseY + 0.9f, -d * 0.16f)
             * rot * Matrix.CreateTranslation(pos),
-            _wallTex, new Color(164, 162, 174), specularPower: 12f);
+            _wallTex, new Color(218, 216, 224), specularPower: 12f);
 
         // Door & warm glowing windows facing Ashehaven plaza
         float frontSign = pos.Z < 0f ? 1f : -1f;
         float frontZ = frontSign * (d * 0.5f + 0.05f);
+        Color doorColor = fancyTimber ? new Color(192, 166, 144) : new Color(86, 56, 38);
         DrawLit(_boxMesh,
             Matrix.CreateScale(1.35f, 2.15f, 0.14f)
             * Matrix.CreateTranslation(0f, 1.15f, frontZ)
             * rot * Matrix.CreateTranslation(pos),
-            _timberTex, new Color(86, 56, 38), specularPower: 14f);
+            _timberTex, doorColor, specularPower: 14f);
 
         Vector3 winEmissive = b.WindowGlow.ToVector3() * 0.78f;
         float winOffsetX = MathF.Max(1.65f, w * 0.28f);
@@ -1462,15 +1536,27 @@ public sealed class WorldRenderer : IDisposable
         _demonHeadMesh.Dispose();
 
         _whiteTex.Dispose();
-        _floorTex.Dispose();
-        _wildernessTex.Dispose();
-        _timberTex.Dispose();
-        _wallTex.Dispose();
-        _runeTex.Dispose();
-        _metalTex.Dispose();
-        _clothTex.Dispose();
-        _boneTex.Dispose();
-        _magmaSkinTex.Dispose();
+        _procFloorTex.Dispose();
+        _procWildernessTex.Dispose();
+        _procTimberTex.Dispose();
+        _procWallTex.Dispose();
+        _procRuneTex.Dispose();
+        _procMetalTex.Dispose();
+        _procClothTex.Dispose();
+        _procBoneTex.Dispose();
+        _procMagmaSkinTex.Dispose();
         _radialGlowTex.Dispose();
+
+        _fancyFloorTex?.Dispose();
+        _fancyWildernessTex?.Dispose();
+        _fancyTimberTex?.Dispose();
+        _fancyHouseWallTex?.Dispose();
+        _fancyRoofTex?.Dispose();
+        _fancyWallTex?.Dispose();
+        _fancyRuneTex?.Dispose();
+        _fancyMetalTex?.Dispose();
+        _fancyClothTex?.Dispose();
+        _fancyBoneTex?.Dispose();
+        _fancyMagmaSkinTex?.Dispose();
     }
 }

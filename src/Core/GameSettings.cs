@@ -2,6 +2,12 @@ using System.Text.Json;
 
 namespace SanctumOfAshes.Core;
 
+public enum GraphicsStyleOption
+{
+    Procedural,
+    Fancy
+}
+
 public enum DisplayModeOption
 {
     Windowed,
@@ -39,6 +45,7 @@ public sealed class GameSettings
     public static readonly float[] ZoomSpeedPresets = [0.65f, 1.0f, 1.5f];
 
     // Section 1: Graphics / Display
+    public GraphicsStyleOption GraphicsStyle { get; set; } = GraphicsStyleOption.Procedural;
     public DisplayModeOption DisplayMode { get; set; } = DisplayModeOption.Windowed;
     public int ResolutionIndex { get; set; } = 1; // 1440 x 900
     public bool VSync { get; set; } = true;
@@ -61,6 +68,8 @@ public sealed class GameSettings
 
     public float ZoomSpeedMultiplier
         => ZoomSpeedPresets[Math.Clamp(CameraZoomSpeedIndex, 0, ZoomSpeedPresets.Length - 1)];
+
+    public string GraphicsStyleLabel => GraphicsStyle == GraphicsStyleOption.Fancy ? "FANCY" : "PROCEDURAL";
 
     public string DisplayModeLabel => DisplayMode switch
     {
@@ -99,12 +108,14 @@ public sealed class GameSettings
         Brightness = MathF.Round(Math.Clamp(Brightness, 0.7f, 1.4f) * 10f) / 10f;
         MasterVolume = MathF.Round(Math.Clamp(MasterVolume, 0f, 1f) * 10f) / 10f;
         CameraZoomSpeedIndex = Math.Clamp(CameraZoomSpeedIndex, 0, ZoomSpeedPresets.Length - 1);
+        if (!Enum.IsDefined(GraphicsStyle)) GraphicsStyle = GraphicsStyleOption.Procedural;
         if (!Enum.IsDefined(DisplayMode)) DisplayMode = DisplayModeOption.Windowed;
         if (!Enum.IsDefined(EnemyHealthBars)) EnemyHealthBars = EnemyHealthBarMode.Damaged;
     }
 
     public void ResetToDefaults()
     {
+        GraphicsStyle = GraphicsStyleOption.Procedural;
         DisplayMode = DisplayModeOption.Windowed;
         ResolutionIndex = 1;
         VSync = true;

@@ -47,6 +47,7 @@ public sealed class HudRenderer : IDisposable
     private readonly Texture2D _orbGlassTex;
     private readonly Texture2D _radarFrameTex;
     private readonly Dictionary<ProceduralTextureFactory.SkillIconKind, Texture2D> _skillIcons;
+    private readonly Dictionary<ProceduralTextureFactory.SkillIconKind, Texture2D> _fancySkillIcons = [];
     private readonly BitmapFont _font;
 
     private readonly List<(Rectangle Rect, int BackpackIndex)> _backpackHitboxes = [];
@@ -109,7 +110,23 @@ public sealed class HudRenderer : IDisposable
             [ProceduralTextureFactory.SkillIconKind.Potion] = ProceduralTextureFactory.CreateSkillIcon(device, ProceduralTextureFactory.SkillIconKind.Potion),
         };
 
+        TryRegisterFancyIcon(device, ProceduralTextureFactory.SkillIconKind.Cleave, "icon_cleave.png");
+        TryRegisterFancyIcon(device, ProceduralTextureFactory.SkillIconKind.Whirlwind, "icon_whirlwind.png");
+        TryRegisterFancyIcon(device, ProceduralTextureFactory.SkillIconKind.Meteor, "icon_meteor.png");
+        TryRegisterFancyIcon(device, ProceduralTextureFactory.SkillIconKind.FrostNova, "icon_frost_nova.png");
+        TryRegisterFancyIcon(device, ProceduralTextureFactory.SkillIconKind.Dash, "icon_dash.png");
+        TryRegisterFancyIcon(device, ProceduralTextureFactory.SkillIconKind.Potion, "icon_potion.png");
+
         _font = new BitmapFont(device);
+    }
+
+    private void TryRegisterFancyIcon(GraphicsDevice device, ProceduralTextureFactory.SkillIconKind kind, string fileName)
+    {
+        var tex = FancyAssetLoader.TryLoadTexture(device, fileName);
+        if (tex is not null)
+        {
+            _fancySkillIcons[kind] = tex;
+        }
     }
 
     public bool TryHandleInventoryClick(Vector2 mousePos, CombatSystem combat)
@@ -223,7 +240,7 @@ public sealed class HudRenderer : IDisposable
         {
             DrawMinimap(vp, combat, map, totalTime);
         }
-        DrawBottomActionBar(vp, combat, totalTime, settingsOpen ? suppressedMouse : mousePoint);
+        DrawBottomActionBar(vp, combat, settings.GraphicsStyle == GraphicsStyleOption.Fancy, totalTime, settingsOpen ? suppressedMouse : mousePoint);
         DrawBanners(vp, combat);
 
         if (settings.ShowFps)
@@ -617,7 +634,7 @@ public sealed class HudRenderer : IDisposable
         _font.DrawCentered(_spriteBatch, "N", new Vector2(center.X, rect.Y + 14), new Color(196, 208, 232, 210), 1.45f, shadow: false);
     }
 
-    private void DrawBottomActionBar(Viewport vp, CombatSystem combat, float totalTime, Point mousePoint)
+    private void DrawBottomActionBar(Viewport vp, CombatSystem combat, bool useFancyIcons, float totalTime, Point mousePoint)
     {
         var p = combat.Player;
         int dockW = 556;
@@ -651,7 +668,7 @@ public sealed class HudRenderer : IDisposable
             "MP",
             totalTime + 1.7f);
 
-        // 6 Modern Skill Tiles with procedural icons, keycap badges, and hover tooltips
+        // 6 Modern Skill Tiles with procedural or fancy icons, keycap badges, and hover tooltips
         int slotSize = 64;
         int gap = 10;
         int totalSlotsW = 6 * slotSize + 5 * gap;
@@ -677,7 +694,7 @@ public sealed class HudRenderer : IDisposable
         {
             var r = new Rectangle(startX + idx * (slotSize + gap), slotY, slotSize, slotSize);
             bool hovered = r.Contains(mousePoint);
-            DrawSkillSlot(r, icon, hotkey, cooldown, maxCooldown, accent, available, active, hovered, badge, totalTime);
+            DrawSkillSlot(r, icon, useFancyIcons, hotkey, cooldown, maxCooldown, accent, available, active, hovered, badge, totalTime);
             if (hovered)
             {
                 hoveredTitle = title;
@@ -797,6 +814,7 @@ public sealed class HudRenderer : IDisposable
     private void DrawSkillSlot(
         Rectangle rect,
         ProceduralTextureFactory.SkillIconKind iconKind,
+        bool useFancyIcons,
         string hotkey,
         float cooldown,
         float maxCooldown,
@@ -845,16 +863,27 @@ public sealed class HudRenderer : IDisposable
                 WithAlpha(accent, active ? 115 : 58));
         }
 
-        // Centered crisp procedural skill icon
-        int iconPad = 13;
+        // Centered procedural or full-color fancy skill icon
+        Texture2D? fancyIconTex = null;
+        bool hasFancy = useFancyIcons && _fancySkillIcons.TryGetValue(iconKind, out fancyIconTex);
+        int iconPad = hasFancy ? 9 : 13;
         var iconRect = new Rectangle(rect.X + iconPad, rect.Y + iconPad + 2, rect.Width - iconPad * 2, rect.Height - iconPad * 2);
-        Color iconColor = !available || onCooldown
-            ? new Color(112, 118, 134, 150)
-            : active
-                ? Color.White
-                : Color.Lerp(accent, Color.White, 0.35f);
-
-        _spriteBatch.Draw(_skillIcons[iconKind], iconRect, iconColor);
+        if (hasFancy && fancyIconTex is not null)
+        {
+            Color fancyTint = !available || onCooldown
+                ? new Color(120, 124, 138, 170)
+                : Color.White;
+            _spriteBatch.Draw(fancyIconTex, iconRect, fancyTint);
+        }
+        else
+        {
+            Color iconColor = !available || onCooldown
+                ? new Color(112, 118, 134, 150)
+                : active
+                    ? Color.White
+                    : Color.Lerp(accent, Color.White, 0.35f);
+            _spriteBatch.Draw(_skillIcons[iconKind], iconRect, iconColor);
+        }
 
         // Cooldown curtain + bold countdown readout
         if (onCooldown)
@@ -1063,7 +1092,7 @@ public sealed class HudRenderer : IDisposable
         var verPill = new Rectangle(card.Center.X - 148, card.Y + 24, 296, 28);
         DrawNineSlice(_roundedTex, verPill, new Color(242, 198, 108, 28), 8);
         DrawNineSlice(_roundedBorderTex, verPill, new Color(242, 198, 108, 115), 8);
-        _font.DrawCentered(_spriteBatch, "ACTION RPG PROTOTYPE  •  V0.0.4", new Vector2(verPill.Center.X, verPill.Center.Y), GoldAccent, 1.45f, shadow: false);
+        _font.DrawCentered(_spriteBatch, "ACTION RPG PROTOTYPE  •  V0.0.5", new Vector2(verPill.Center.X, verPill.Center.Y), GoldAccent, 1.45f, shadow: false);
 
         // Hero title
         _font.DrawCentered(_spriteBatch, "SANCTUM OF ASHES", new Vector2(card.Center.X, card.Y + 98), Color.White, 4.4f);
@@ -1175,7 +1204,7 @@ public sealed class HudRenderer : IDisposable
         DrawRect(new Rectangle(0, 0, vp.Width, vp.Height), new Color(5, 7, 13, 192));
 
         int w = Math.Min(780, vp.Width - 40);
-        int h = Math.Min(662, vp.Height - 36);
+        int h = Math.Min(696, vp.Height - 28);
         var panel = new Rectangle((vp.Width - w) / 2, (vp.Height - h) / 2, w, h);
 
         _spriteBatch.Draw(_glowTex, new Rectangle(panel.X - 42, panel.Y - 30, panel.Width + 84, panel.Height + 60), WithAlpha(GoldAccent, 36));
@@ -1184,34 +1213,45 @@ public sealed class HudRenderer : IDisposable
 
         // Header
         int padX = 28;
-        int y = panel.Y + 22;
+        int y = panel.Y + 20;
         _font.Draw(_spriteBatch, "SETTINGS", new Vector2(panel.X + padX, y), GoldAccent, 2.65f);
 
         var escBadge = new Rectangle(panel.Right - padX - 118, y + 1, 118, 28);
         DrawNineSlice(_roundedTex, escBadge, GlassCardFill, 7);
         DrawNineSlice(_roundedBorderTex, escBadge, BorderSubtle, 7);
         _font.DrawCentered(_spriteBatch, "ESC CLOSE", new Vector2(escBadge.Center.X, escBadge.Center.Y), TextMuted, 1.38f, shadow: false);
-        y += 42;
+        y += 40;
 
         // Section Tabs: 1. Graphics / Display | 2. Game Options
         int tabGap = 12;
         int tabW = (w - padX * 2 - tabGap) / 2;
-        int tabH = 44;
+        int tabH = 42;
         _settingsTabGraphicsRect = new Rectangle(panel.X + padX, y, tabW, tabH);
         _settingsTabGameplayRect = new Rectangle(panel.X + padX + tabW + tabGap, y, tabW, tabH);
 
         DrawSettingsTabButton(_settingsTabGraphicsRect, "GRAPHICS / DISPLAY", activeTab == SettingsTab.Graphics, _settingsTabGraphicsRect.Contains(mousePoint));
         DrawSettingsTabButton(_settingsTabGameplayRect, "GAME OPTIONS", activeTab == SettingsTab.Gameplay, _settingsTabGameplayRect.Contains(mousePoint));
-        y += tabH + 16;
+        y += tabH + 14;
 
-        // Interactive Option Rows (7 rows per section)
+        // Interactive Option Rows (up to 8 rows per section)
         int rowX = panel.X + padX;
         int rowW = w - padX * 2;
-        int rowH = 56;
-        int rowGap = 7;
+        int rowH = 50;
+        int rowGap = 6;
 
         if (activeTab == SettingsTab.Graphics)
         {
+            DrawStepperRow(
+                new Rectangle(rowX, y, rowW, rowH),
+                "GRAPHICS STYLE",
+                "SWITCH BETWEEN PROCEDURAL & IMAGE TEXTURES",
+                settings.GraphicsStyleLabel,
+                () => settings.GraphicsStyle = settings.GraphicsStyle == GraphicsStyleOption.Procedural ? GraphicsStyleOption.Fancy : GraphicsStyleOption.Procedural,
+                () => settings.GraphicsStyle = settings.GraphicsStyle == GraphicsStyleOption.Procedural ? GraphicsStyleOption.Fancy : GraphicsStyleOption.Procedural,
+                requiresDisplayApply: false,
+                mousePoint);
+            y += rowH + rowGap;
+
             DrawStepperRow(
                 new Rectangle(rowX, y, rowW, rowH),
                 "DISPLAY MODE",
@@ -1402,10 +1442,10 @@ public sealed class HudRenderer : IDisposable
         DrawNineSlice(_roundedTex, row, rowHovered ? new Color(24, 28, 42, 224) : GlassCardFill, 10);
         DrawNineSlice(_roundedBorderTex, row, rowHovered ? WithAlpha(GoldAccent, 125) : new Color(72, 80, 104, 115), 10);
 
-        _font.Draw(_spriteBatch, label, new Vector2(row.X + 16, row.Y + 10), TextPrimary, 1.65f);
-        _font.Draw(_spriteBatch, description, new Vector2(row.X + 16, row.Y + 32), TextMuted, 1.35f, shadow: false);
+        _font.Draw(_spriteBatch, label, new Vector2(row.X + 16, row.Y + 8), TextPrimary, 1.62f);
+        _font.Draw(_spriteBatch, description, new Vector2(row.X + 16, row.Y + 28), TextMuted, 1.35f, shadow: false);
 
-        var pill = new Rectangle(row.Right - 134, row.Y + 10, 118, row.Height - 20);
+        var pill = new Rectangle(row.Right - 134, row.Y + 8, 118, row.Height - 16);
         bool pillHovered = pill.Contains(mousePoint);
         Color activeFill = new Color(36, 118, 86, pillHovered ? 245 : 225);
         Color inactiveFill = new Color(32, 36, 48, pillHovered ? 240 : 215);
@@ -1438,11 +1478,11 @@ public sealed class HudRenderer : IDisposable
         DrawNineSlice(_roundedTex, row, rowHovered ? new Color(24, 28, 42, 224) : GlassCardFill, 10);
         DrawNineSlice(_roundedBorderTex, row, rowHovered ? WithAlpha(GoldAccent, 125) : new Color(72, 80, 104, 115), 10);
 
-        _font.Draw(_spriteBatch, label, new Vector2(row.X + 16, row.Y + 10), TextPrimary, 1.65f);
-        _font.Draw(_spriteBatch, description, new Vector2(row.X + 16, row.Y + 32), TextMuted, 1.35f, shadow: false);
+        _font.Draw(_spriteBatch, label, new Vector2(row.X + 16, row.Y + 8), TextPrimary, 1.62f);
+        _font.Draw(_spriteBatch, description, new Vector2(row.X + 16, row.Y + 28), TextMuted, 1.35f, shadow: false);
 
-        int ctrlH = row.Height - 20;
-        int ctrlY = row.Y + 10;
+        int ctrlH = row.Height - 16;
+        int ctrlY = row.Y + 8;
         int btnW = 38;
         int valW = 148;
         int gap = 6;
@@ -1621,6 +1661,10 @@ public sealed class HudRenderer : IDisposable
         _orbGlassTex.Dispose();
         _radarFrameTex.Dispose();
         foreach (var icon in _skillIcons.Values)
+        {
+            icon.Dispose();
+        }
+        foreach (var icon in _fancySkillIcons.Values)
         {
             icon.Dispose();
         }
