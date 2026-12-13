@@ -51,3 +51,5 @@
 /Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Release/net11.0/Assets/Fancy/wilderness.png
 /Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Release/net11.0/Assets/Fancy/house_wall.png
 /Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Release/net11.0/Assets/Fancy/roof.png
+/Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Release/net11.0/Assets/Fancy/leather.png
+/Users/csb/Repositories/SCG/SanctumOfAshes/src/bin/Release/net11.0/Assets/Fancy/skin.png

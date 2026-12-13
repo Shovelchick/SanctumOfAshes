@@ -70,10 +70,13 @@ public sealed class WorldRenderer : IDisposable
     private readonly Texture2D? _fancyRuneTex;
     private readonly Texture2D? _fancyMetalTex;
     private readonly Texture2D? _fancyClothTex;
+    private readonly Texture2D? _fancyLeatherTex;
+    private readonly Texture2D? _fancySkinTex;
     private readonly Texture2D? _fancyBoneTex;
     private readonly Texture2D? _fancyMagmaSkinTex;
 
     // Active texture pointers switched live between Procedural and Fancy modes
+    private bool _isFancyMode;
     private Texture2D _floorTex;
     private Texture2D _wildernessTex;
     private Texture2D _timberTex;
@@ -83,6 +86,8 @@ public sealed class WorldRenderer : IDisposable
     private Texture2D _runeTex;
     private Texture2D _metalTex;
     private Texture2D _clothTex;
+    private Texture2D _leatherTex;
+    private Texture2D _skinTex;
     private Texture2D _boneTex;
     private Texture2D _magmaSkinTex;
 
@@ -111,6 +116,8 @@ public sealed class WorldRenderer : IDisposable
         _fancyRuneTex = FancyAssetLoader.TryLoadTexture(device, "rune.png");
         _fancyMetalTex = FancyAssetLoader.TryLoadTexture(device, "metal.png");
         _fancyClothTex = FancyAssetLoader.TryLoadTexture(device, "cloth.png");
+        _fancyLeatherTex = FancyAssetLoader.TryLoadTexture(device, "leather.png");
+        _fancySkinTex = FancyAssetLoader.TryLoadTexture(device, "skin.png");
         _fancyBoneTex = FancyAssetLoader.TryLoadTexture(device, "bone.png");
         _fancyMagmaSkinTex = FancyAssetLoader.TryLoadTexture(device, "magma_skin.png");
 
@@ -123,6 +130,8 @@ public sealed class WorldRenderer : IDisposable
         _runeTex = _procRuneTex;
         _metalTex = _procMetalTex;
         _clothTex = _procClothTex;
+        _leatherTex = _procClothTex;
+        _skinTex = _procClothTex;
         _boneTex = _procBoneTex;
         _magmaSkinTex = _procMagmaSkinTex;
 
@@ -180,6 +189,7 @@ public sealed class WorldRenderer : IDisposable
     private void SelectActiveTextures(GraphicsStyleOption style)
     {
         bool fancy = style == GraphicsStyleOption.Fancy;
+        _isFancyMode = fancy;
         _floorTex = (fancy ? _fancyFloorTex : null) ?? _procFloorTex;
         _wildernessTex = (fancy ? _fancyWildernessTex : null) ?? _procWildernessTex;
         _timberTex = (fancy ? _fancyTimberTex : null) ?? _procTimberTex;
@@ -189,6 +199,8 @@ public sealed class WorldRenderer : IDisposable
         _runeTex = (fancy ? _fancyRuneTex : null) ?? _procRuneTex;
         _metalTex = (fancy ? _fancyMetalTex : null) ?? _procMetalTex;
         _clothTex = (fancy ? _fancyClothTex : null) ?? _procClothTex;
+        _leatherTex = (fancy ? _fancyLeatherTex : null) ?? _procClothTex;
+        _skinTex = (fancy ? _fancySkinTex : null) ?? _procClothTex;
         _boneTex = (fancy ? _fancyBoneTex : null) ?? _procBoneTex;
         _magmaSkinTex = (fancy ? _fancyMagmaSkinTex : null) ?? _procMagmaSkinTex;
     }
@@ -614,7 +626,8 @@ public sealed class WorldRenderer : IDisposable
             else
             {
                 DrawLit(_cultistHoodMesh, Matrix.CreateScale(1.04f) * head, _clothTex, npc.CloakColor, emissive, 14f);
-                DrawLit(_sphereMesh, Matrix.CreateScale(0.26f, 0.30f, 0.24f) * Matrix.CreateTranslation(0f, -0.02f, 0.07f) * head, _clothTex, new Color(214, 182, 158), emissive, 14f);
+                bool hasFancySkin = _isFancyMode && _fancySkinTex is not null;
+                DrawLit(_sphereMesh, Matrix.CreateScale(0.26f, 0.30f, 0.24f) * Matrix.CreateTranslation(0f, -0.02f, 0.07f) * head, _skinTex, hasFancySkin ? new Color(242, 232, 224) : new Color(214, 182, 158), emissive, 16f);
             }
 
             // Arms & signature town profession props
@@ -736,11 +749,13 @@ public sealed class WorldRenderer : IDisposable
             * root;
 
         bool hitFlash = p.HitFlashTimer > 0f;
-        Color steel = hitFlash ? new Color(255, 130, 130) : new Color(156, 166, 186);
-        Color darkSteel = hitFlash ? new Color(255, 100, 100) : new Color(76, 82, 98);
-        Color leather = new(72, 52, 42);
-        Color crimson = hitFlash ? Color.White : new Color(148, 26, 36);
-        Color goldTrim = new(216, 174, 88);
+        bool fancyChar = _isFancyMode && _fancyMetalTex is not null;
+        bool fancyLeather = _isFancyMode && _fancyLeatherTex is not null;
+        Color steel = hitFlash ? new Color(255, 130, 130) : fancyChar ? new Color(214, 218, 228) : new Color(156, 166, 186);
+        Color darkSteel = hitFlash ? new Color(255, 100, 100) : fancyChar ? new Color(138, 142, 154) : new Color(76, 82, 98);
+        Color leather = fancyLeather ? new Color(218, 200, 184) : new Color(72, 52, 42);
+        Color crimson = hitFlash ? Color.White : fancyChar ? new Color(172, 34, 44) : new Color(148, 26, 36);
+        Color goldTrim = new(226, 184, 96);
         Color weaponGlow = combat.GetWeaponGlowColor();
         Vector3 hitEmissive = hitFlash ? new Vector3(0.55f, 0.1f, 0.1f) : Vector3.Zero;
 
@@ -753,14 +768,14 @@ public sealed class WorldRenderer : IDisposable
             float anklePitch = -(hipAngle + kneeBend) * 0.48f;
 
             Matrix hip = Matrix.CreateRotationX(hipAngle) * Matrix.CreateTranslation(sideX, 0.84f, 0f) * root;
-            DrawLit(_limbMesh, Matrix.CreateScale(0.36f, 0.44f, 0.36f) * Matrix.CreateTranslation(0f, -0.20f, 0f) * hip, _metalTex, darkSteel, hitEmissive, 54f);
+            DrawLit(_limbMesh, Matrix.CreateScale(0.36f, 0.44f, 0.36f) * Matrix.CreateTranslation(0f, -0.20f, 0f) * hip, fancyLeather ? _leatherTex : _metalTex, fancyLeather ? leather : darkSteel, hitEmissive, fancyLeather ? 22f : 54f);
 
             Matrix knee = Matrix.CreateRotationX(kneeBend) * Matrix.CreateTranslation(0f, -0.42f, 0.03f) * hip;
             DrawLit(_sphereMesh, Matrix.CreateScale(0.24f, 0.22f, 0.26f) * knee, _metalTex, steel, hitEmissive, 72f);
             DrawLit(_limbMesh, Matrix.CreateScale(0.30f, 0.42f, 0.30f) * Matrix.CreateTranslation(0f, -0.21f, -0.02f) * knee, _metalTex, steel, hitEmissive, 64f);
 
             Matrix ankle = Matrix.CreateRotationX(anklePitch) * Matrix.CreateTranslation(0f, -0.40f, 0.07f) * knee;
-            DrawLit(_sphereMesh, Matrix.CreateScale(0.24f, 0.14f, 0.38f) * ankle, _metalTex, darkSteel, hitEmissive, 52f);
+            DrawLit(_sphereMesh, Matrix.CreateScale(0.24f, 0.14f, 0.38f) * ankle, fancyLeather ? _leatherTex : _metalTex, fancyLeather ? leather : darkSteel, hitEmissive, fancyLeather ? 24f : 52f);
         }
 
         DrawArmoredLeg(-0.19f, 1f);
@@ -768,7 +783,7 @@ public sealed class WorldRenderer : IDisposable
 
         // Armored Waist Belt + Battle Tasset Skirt (subtle sway with stride)
         DrawLit(_robeMesh, Matrix.CreateScale(0.68f, 0.46f, 0.62f) * Matrix.CreateRotationX(-torsoPitch * 0.35f) * Matrix.CreateTranslation(0f, 0.52f, 0f) * root, _clothTex, crimson, hitEmissive, 14f);
-        DrawLit(_cylinderMesh, Matrix.CreateScale(0.62f, 0.14f, 0.48f) * Matrix.CreateTranslation(0f, 0.92f, 0f) * root, _metalTex, leather, hitEmissive, 22f);
+        DrawLit(_cylinderMesh, Matrix.CreateScale(0.62f, 0.15f, 0.48f) * Matrix.CreateTranslation(0f, 0.92f, 0f) * root, _leatherTex, leather, hitEmissive, 22f);
         DrawLit(_boxMesh, Matrix.CreateScale(0.18f, 0.15f, 0.10f) * Matrix.CreateTranslation(0f, 0.92f, 0.23f) * root, _metalTex, goldTrim, new Vector3(0.22f, 0.16f, 0.05f), 78f);
 
         // Sculpted V-Tapered Breastplate Cuirass + Gorget Collar
@@ -873,7 +888,7 @@ public sealed class WorldRenderer : IDisposable
 
         Matrix weaponPivot = Matrix.CreateRotationX(wristSnap) * Matrix.CreateTranslation(0f, -0.28f, 0.04f) * rightForearm;
         DrawLit(_sphereMesh, Matrix.CreateScale(0.14f) * Matrix.CreateTranslation(0f, -0.28f, 0f) * weaponPivot, _metalTex, goldTrim, specularPower: 82f);
-        DrawLit(_cylinderMesh, Matrix.CreateScale(0.075f, 0.42f, 0.075f) * Matrix.CreateTranslation(0f, -0.06f, 0f) * weaponPivot, _clothTex, leather, specularPower: 18f);
+        DrawLit(_cylinderMesh, Matrix.CreateScale(0.075f, 0.42f, 0.075f) * Matrix.CreateTranslation(0f, -0.06f, 0f) * weaponPivot, _leatherTex, leather, specularPower: 18f);
         DrawLit(_boxMesh, Matrix.CreateScale(0.58f, 0.085f, 0.10f) * Matrix.CreateTranslation(0f, 0.16f, 0f) * weaponPivot, _metalTex, goldTrim, specularPower: 86f);
         DrawLit(_greatswordBladeMesh, Matrix.CreateTranslation(0f, 0.18f, 0f) * weaponPivot, _metalTex, weaponGlow, weaponGlow.ToVector3() * 0.36f, 96f);
     }
@@ -1556,6 +1571,8 @@ public sealed class WorldRenderer : IDisposable
         _fancyRuneTex?.Dispose();
         _fancyMetalTex?.Dispose();
         _fancyClothTex?.Dispose();
+        _fancyLeatherTex?.Dispose();
+        _fancySkinTex?.Dispose();
         _fancyBoneTex?.Dispose();
         _fancyMagmaSkinTex?.Dispose();
     }
