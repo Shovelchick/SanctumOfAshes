@@ -168,7 +168,7 @@ public static class ProceduralTextureFactory
         return tex;
     }
 
-    public static Texture2D CreateStoneWall(GraphicsDevice device, int size = 256)
+    public static Texture2D CreateStoneWall(GraphicsDevice device, int size = 512)
     {
         var tex = new Texture2D(device, size, size);
         var data = new Color[size * size];
@@ -189,16 +189,78 @@ public static class ProceduralTextureFactory
                 int col = sx / colW;
                 int lx = sx % colW;
 
-                float edge = Math.Min(Math.Min(lx, colW - 1 - lx), Math.Min(ly, rowH - 1 - ly));
-                float mortar = edge < 2.5f ? edge / 2.5f : 1f;
-                float h = Hash2D(col * 19 + row, row * 23 + 3);
-                float n = ValueNoise(x * 0.14f, y * 0.14f) * 18f + ValueNoise(x * 0.45f, y * 0.45f) * 8f;
+                // Subtle organic wobble along mortar seams so stones feel hand-dressed
+                float seamWobble = (ValueNoise(x * 0.09f + 7.1f, y * 0.09f + 3.4f) - 0.5f) * 3.0f;
+                float edgeX = Math.Min(lx, colW - 1 - lx) + seamWobble;
+                float edgeY = Math.Min(ly, rowH - 1 - ly) + seamWobble;
+                float edge = MathF.Max(0f, MathF.Min(edgeX, edgeY));
 
-                float tone = (60f + h * 24f + n) * MathHelper.Lerp(0.3f, 1f, mortar);
+                float mortarWidth = size * 0.011f;
+                float mortar = edge < mortarWidth ? edge / mortarWidth : 1f;
+
+                float blockToneHash = Hash2D(col * 19 + row * 7, row * 23 + 3);
+                float blockWarmth = Hash2D(col * 31 + 11, row * 17 + 19);
+
+                // Multi-octave pitted limestone/granite texture + horizontal chisel marks
+                float macro = ValueNoise(x * 0.045f + blockToneHash * 17f, y * 0.045f);
+                float mid = ValueNoise(x * 0.14f + 5.2f, y * 0.14f + 13.7f);
+                float fine = ValueNoise(x * 0.42f, y * 0.42f);
+                float chisel = (ValueNoise(x * 0.06f, y * 0.55f) - 0.5f) * 10f;
+                float pit = ValueNoise(x * 0.72f + 19f, y * 0.72f + 7f);
+
+                float tone = 72f
+                    + blockToneHash * 34f
+                    + (macro - 0.5f) * 26f
+                    + (mid - 0.5f) * 18f
+                    + (fine - 0.5f) * 11f
+                    + chisel;
+
+                // Fine stone pitting & hairline fractures
+                if (pit < 0.18f)
+                {
+                    tone -= (0.18f - pit) * 70f;
+                }
+                float crackNoise = MathF.Abs(ValueNoise(x * 0.12f + blockToneHash * 21f, y * 0.12f + 9f) - 0.5f);
+                if (crackNoise < 0.014f && macro > 0.42f)
+                {
+                    tone *= 0.64f;
+                }
+
+                // Crisp baked directional bevel lighting (top-left catchlight, bottom-right undercut shadow)
+                float bevelBand = size * 0.024f;
+                if (edge >= mortarWidth && edge < mortarWidth + bevelBand)
+                {
+                    float bevelT = 1f - (edge - mortarWidth) / bevelBand;
+                    bool topOrLeft = ly < rowH / 2 && edgeY <= edgeX || lx < colW / 2 && edgeX < edgeY;
+                    tone += topOrLeft ? bevelT * 24f : -bevelT * 26f;
+                }
+
+                // Subtle warm/cool mineral variation across individual blocks
+                float warmShift = (blockWarmth - 0.5f) * 0.12f;
+                float r = tone * (0.97f + warmShift);
+                float g = tone * (0.96f + warmShift * 0.4f);
+                float b = tone * (1.03f - warmShift * 0.7f);
+
+                // Weathered damp moss & soot creeping near mortar joints
+                float mossNoise = ValueNoise(x * 0.038f + 37f, y * 0.038f + 14f);
+                if (edge < mortarWidth * 3.2f && mossNoise > 0.62f)
+                {
+                    float m = (mossNoise - 0.62f) * 1.45f * (1f - edge / (mortarWidth * 3.2f));
+                    r = MathHelper.Lerp(r, 38f, m);
+                    g = MathHelper.Lerp(g, 60f, m);
+                    b = MathHelper.Lerp(b, 40f, m);
+                }
+
+                // Deep dark recessed mortar crease
+                float mortarShade = MathHelper.Lerp(0.24f, 1f, mortar * mortar);
+                r *= mortarShade;
+                g *= mortarShade;
+                b *= mortarShade;
+
                 data[y * size + x] = new Color(
-                    (byte)Math.Clamp(tone * 0.96f, 0f, 255f),
-                    (byte)Math.Clamp(tone * 0.95f, 0f, 255f),
-                    (byte)Math.Clamp(tone * 1.04f, 0f, 255f));
+                    (byte)Math.Clamp(r, 0f, 255f),
+                    (byte)Math.Clamp(g, 0f, 255f),
+                    (byte)Math.Clamp(b, 0f, 255f));
             }
         }
 

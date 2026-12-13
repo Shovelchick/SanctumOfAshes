@@ -38,6 +38,340 @@ public static class ProceduralMeshFactory
         return new MeshData(device, [.. verts], [.. indices]);
     }
 
+    /// <summary>
+    /// Builds a 3D fortified stone wall bay grounded at Y = 0 and centered along X/Z, featuring
+    /// genuine carved masonry relief: staggered protruding beveled ashlar stone blocks on both faces,
+    /// stepped cyclopean foundation plinth, overhanging beveled coping cornice, and crenelated merlons.
+    /// </summary>
+    public static MeshData CreateReliefStoneWallBay(
+        GraphicsDevice device,
+        float length = 4.65f,
+        float height = 4.0f,
+        float thickness = 1.6f,
+        bool withBattlements = true)
+    {
+        var verts = new List<VertexPositionNormalTexture>(2048);
+        var indices = new List<int>(3072);
+
+        const float uvScale = 0.24f;
+
+        void AddQuad(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float u0, float v0, float u1, float v1)
+        {
+            Vector3 cross = Vector3.Cross(p1 - p0, p2 - p0);
+            Vector3 normal = cross.LengthSquared() > 1e-10f ? Vector3.Normalize(cross) : Vector3.Up;
+            int s = verts.Count;
+            verts.Add(new VertexPositionNormalTexture(p0, normal, new Vector2(u0, v1)));
+            verts.Add(new VertexPositionNormalTexture(p1, normal, new Vector2(u1, v1)));
+            verts.Add(new VertexPositionNormalTexture(p2, normal, new Vector2(u1, v0)));
+            verts.Add(new VertexPositionNormalTexture(p3, normal, new Vector2(u0, v0)));
+            indices.AddRange([s, s + 1, s + 2, s, s + 2, s + 3]);
+        }
+
+        // Protruding 3D chamfered stone block mounted on +Z (faceSign = +1) or -Z (faceSign = -1)
+        void AddReliefStone(float x0, float x1, float y0, float y1, float zBase, float protrusion, float bevel, float faceSign, float uOff, float vOff)
+        {
+            float w = x1 - x0;
+            float h = y1 - y0;
+            float bx = MathF.Min(bevel, w * 0.28f);
+            float by = MathF.Min(bevel, h * 0.28f);
+            float zOut = zBase + faceSign * protrusion;
+
+            Vector3 b0 = new(x0, y0, zBase);
+            Vector3 b1 = new(x1, y0, zBase);
+            Vector3 b2 = new(x1, y1, zBase);
+            Vector3 b3 = new(x0, y1, zBase);
+
+            Vector3 f0 = new(x0 + bx, y0 + by, zOut);
+            Vector3 f1 = new(x1 - bx, y0 + by, zOut);
+            Vector3 f2 = new(x1 - bx, y1 - by, zOut);
+            Vector3 f3 = new(x0 + bx, y1 - by, zOut);
+
+            float uA = uOff;
+            float uB = uOff + w * uvScale;
+            float vA = vOff;
+            float vB = vOff + h * uvScale;
+            float bu = bx * uvScale;
+            float bv = by * uvScale;
+
+            if (faceSign > 0f)
+            {
+                // Front face + 4 angled bevels
+                AddQuad(f0, f1, f2, f3, uA + bu, vA + bv, uB - bu, vB - bv);
+                AddQuad(f3, f2, b2, b3, uA + bu, vA, uB - bu, vA + bv);
+                AddQuad(b0, b1, f1, f0, uA + bu, vB - bv, uB - bu, vB);
+                AddQuad(b0, f0, f3, b3, uA, vA + bv, uA + bu, vB - bv);
+                AddQuad(f1, b1, b2, f2, uB - bu, vA + bv, uB, vB - bv);
+            }
+            else
+            {
+                // Mirrored winding for -Z face
+                AddQuad(f1, f0, f3, f2, uA + bu, vA + bv, uB - bu, vB - bv);
+                AddQuad(f2, f3, b3, b2, uA + bu, vA, uB - bu, vA + bv);
+                AddQuad(b1, b0, f0, f1, uA + bu, vB - bv, uB - bu, vB);
+                AddQuad(f0, b0, b3, f3, uA, vA + bv, uA + bu, vB - bv);
+                AddQuad(b1, f1, f2, b2, uB - bu, vA + bv, uB, vB - bv);
+            }
+        }
+
+        // Freestanding 3D stone slab with chamfered top crown (for plinths, coping ledges, and merlons)
+        void AddBeveledSlab(float cx, float yBottom, float cz, float sx, float sy, float sz, float topBevel, float uOff, float vOff)
+        {
+            float hx = sx * 0.5f;
+            float hz = sz * 0.5f;
+            float bev = MathF.Min(topBevel, MathF.Min(sx, MathF.Min(sy, sz)) * 0.25f);
+            float yMid = yBottom + sy - bev;
+            float yTop = yBottom + sy;
+
+            float xL = cx - hx;
+            float xR = cx + hx;
+            float zB = cz - hz;
+            float zF = cz + hz;
+
+            float txL = xL + bev;
+            float txR = xR - bev;
+            float tzB = zB + bev;
+            float tzF = zF - bev;
+
+            float uW = sx * uvScale;
+            float uD = sz * uvScale;
+            float vH = (sy - bev) * uvScale;
+            float vB = bev * uvScale;
+
+            // Vertical lower faces
+            AddQuad(new(xL, yBottom, zF), new(xR, yBottom, zF), new(xR, yMid, zF), new(xL, yMid, zF), uOff, vOff, uOff + uW, vOff + vH);
+            AddQuad(new(xR, yBottom, zB), new(xL, yBottom, zB), new(xL, yMid, zB), new(xR, yMid, zB), uOff, vOff, uOff + uW, vOff + vH);
+            AddQuad(new(xL, yBottom, zB), new(xL, yBottom, zF), new(xL, yMid, zF), new(xL, yMid, zB), uOff, vOff, uOff + uD, vOff + vH);
+            AddQuad(new(xR, yBottom, zF), new(xR, yBottom, zB), new(xR, yMid, zB), new(xR, yMid, zF), uOff, vOff, uOff + uD, vOff + vH);
+
+            // 4 sloped top bevels catching overhead directional light
+            AddQuad(new(xL, yMid, zF), new(xR, yMid, zF), new(txR, yTop, tzF), new(txL, yTop, tzF), uOff, vOff, uOff + uW, vOff + vB);
+            AddQuad(new(xR, yMid, zB), new(xL, yMid, zB), new(txL, yTop, tzB), new(txR, yTop, tzB), uOff, vOff, uOff + uW, vOff + vB);
+            AddQuad(new(xL, yMid, zB), new(xL, yMid, zF), new(txL, yTop, tzF), new(txL, yTop, tzB), uOff, vOff, uOff + uD, vOff + vB);
+            AddQuad(new(xR, yMid, zF), new(xR, yMid, zB), new(txR, yTop, tzB), new(txR, yTop, tzF), uOff, vOff, uOff + uD, vOff + vB);
+
+            // Flat top & bottom caps
+            AddQuad(new(txL, yTop, tzF), new(txR, yTop, tzF), new(txR, yTop, tzB), new(txL, yTop, tzB), uOff, vOff, uOff + uW, vOff + uD);
+            AddQuad(new(xL, yBottom, zB), new(xR, yBottom, zB), new(xR, yBottom, zF), new(xL, yBottom, zF), uOff, vOff, uOff + uW, vOff + uD);
+        }
+
+        static float Hash(int a, int b, int c)
+        {
+            int n = a * 374761393 + b * 668265263 + c * 1442695041;
+            n = (n ^ (n >> 13)) * 1274126177;
+            return ((n ^ (n >> 16)) & 0x7FFFFFFF) / (float)0x7FFFFFFF;
+        }
+
+        float halfL = length * 0.5f;
+        float coreHalfZ = (thickness - 0.22f) * 0.5f;
+        float plinthH = MathF.Min(0.64f, height * 0.16f);
+        float copingH = 0.32f;
+        float copingY = height - copingH;
+
+        // 1. Continuous heavy cyclopean foundation plinth grounded cleanly above town floor (Y = 0.025)
+        AddBeveledSlab(
+            0f,
+            0.025f,
+            0f,
+            length,
+            plinthH - 0.025f,
+            thickness + 0.22f,
+            topBevel: 0.085f,
+            uOff: 0.15f,
+            vOff: 0.1f);
+
+        // 2. Staggered 3D ashlar stone courses on both +Z and -Z faces, embedded 0.05f inside the mortar core
+        //    so stone backs never share a coplanar Z-plane with the core (eliminates all Z-fighting/flicker)
+        float coursesStartY = plinthH - 0.01f;
+        float coursesSpanY = copingY - coursesStartY + 0.01f;
+        int rowCount = Math.Max(4, (int)MathF.Round(coursesSpanY / 0.52f));
+        float rowH = coursesSpanY / rowCount;
+        const float mortarGap = 0.036f;
+
+        for (int faceIdx = 0; faceIdx < 2; faceIdx++)
+        {
+            float faceSign = faceIdx == 0 ? 1f : -1f;
+            float zBase = faceSign * (coreHalfZ - 0.05f);
+
+            for (int row = 0; row < rowCount; row++)
+            {
+                float y0 = coursesStartY + row * rowH + mortarGap * 0.5f;
+                float y1 = coursesStartY + (row + 1) * rowH - mortarGap * 0.5f;
+
+                // Alternate 4 and 5 stones per course for authentic running-bond stagger
+                int cols = (row % 2 == 0) ? 4 : 5;
+                float[] weights = new float[cols];
+                float wSum = 0f;
+                for (int c = 0; c < cols; c++)
+                {
+                    float w = 0.78f + Hash(c, row, faceIdx * 17 + 11) * 0.48f;
+                    // Shorter end-stones on odd rows create staggered half-bond joints
+                    if (row % 2 == 1 && (c == 0 || c == cols - 1))
+                    {
+                        w *= 0.62f;
+                    }
+                    weights[c] = w;
+                    wSum += w;
+                }
+
+                float cursorX = -halfL;
+                for (int c = 0; c < cols; c++)
+                {
+                    float span = (weights[c] / wSum) * length;
+                    float x0 = cursorX + mortarGap * 0.5f;
+                    float x1 = cursorX + span - mortarGap * 0.5f;
+                    cursorX += span;
+
+                    float h1 = Hash(c * 13 + 3, row * 7 + 5, faceIdx * 31 + 2);
+                    float h2 = Hash(c * 29 + 1, row * 11 + 9, faceIdx * 19 + 4);
+
+                    // Strong varied stone relief (0.08f..0.18f proud of mortar core) + crisp chamfered bevels
+                    float protrusion = 0.13f + h1 * 0.10f;
+                    float bevel = 0.044f + h2 * 0.024f;
+
+                    AddReliefStone(x0, x1, y0, y1, zBase, protrusion, bevel, faceSign, h1 * 0.8f, h2 * 0.8f);
+                }
+            }
+        }
+
+        // 3. Continuous overhanging beveled coping cornice ledge sealing the top of the wall
+        AddBeveledSlab(
+            0f,
+            copingY,
+            0f,
+            length,
+            copingH,
+            thickness + 0.26f,
+            topBevel: 0.07f,
+            uOff: 0.2f,
+            vOff: 0.3f);
+
+        // 4. Crenelated medieval battlements placed cleanly on top of Y = height with zero overlap
+        if (withBattlements)
+        {
+            float merlonBaseY = height;
+            float merlonH = 0.72f;
+            float merlonW = length * 0.30f;
+            float merlonD = thickness * 0.66f;
+
+            float leftMerlonX = -length * 0.25f;
+            float rightMerlonX = length * 0.25f;
+            float[] merlonOffsets = [leftMerlonX, rightMerlonX];
+
+            for (int m = 0; m < merlonOffsets.Length; m++)
+            {
+                float mx = merlonOffsets[m];
+                float jm = Hash(m, 17, 41);
+
+                // Solid merlon body
+                AddBeveledSlab(mx, merlonBaseY, 0f, merlonW, merlonH, merlonD, topBevel: 0.05f, uOff: jm * 0.5f, vOff: 0.15f);
+
+                // Sloped overhanging stone capstone resting cleanly atop the merlon
+                AddBeveledSlab(
+                    mx,
+                    merlonBaseY + merlonH,
+                    0f,
+                    merlonW + 0.14f,
+                    0.18f,
+                    merlonD + 0.16f,
+                    topBevel: 0.07f,
+                    uOff: jm * 0.8f,
+                    vOff: 0.5f);
+            }
+
+            // Three separate low embrasure sills strictly in the gaps between merlons (zero overlap)
+            float sillD = merlonD * 0.88f;
+            float sillH = 0.20f;
+            float leftEdge = leftMerlonX - merlonW * 0.5f;
+            float leftInner = leftMerlonX + merlonW * 0.5f;
+            float rightInner = rightMerlonX - merlonW * 0.5f;
+            float rightEdge = rightMerlonX + merlonW * 0.5f;
+
+            float sideSpan = leftEdge - (-halfL);
+            if (sideSpan > 0.04f)
+            {
+                AddBeveledSlab((-halfL + leftEdge) * 0.5f, merlonBaseY, 0f, sideSpan, sillH, sillD, topBevel: 0.04f, uOff: 0.1f, vOff: 0.4f);
+                AddBeveledSlab((rightEdge + halfL) * 0.5f, merlonBaseY, 0f, sideSpan, sillH, sillD, topBevel: 0.04f, uOff: 0.5f, vOff: 0.4f);
+            }
+
+            float centerSpan = rightInner - leftInner;
+            if (centerSpan > 0.04f)
+            {
+                AddBeveledSlab(0f, merlonBaseY, 0f, centerSpan, sillH, sillD, topBevel: 0.04f, uOff: 0.3f, vOff: 0.4f);
+            }
+        }
+
+        return new MeshData(device, [.. verts], [.. indices]);
+    }
+
+    /// <summary>
+    /// Builds a grounded 3D fortified stone buttress pier with battered plinth, stacked quoined ashlar
+    /// blocks, and a sloped weather-cap to break up long curtain wall runs.
+    /// </summary>
+    public static MeshData CreateStoneButtress(GraphicsDevice device, float width = 0.92f, float height = 4.18f, float depth = 2.26f)
+    {
+        var verts = new List<VertexPositionNormalTexture>(512);
+        var indices = new List<int>(768);
+        const float uvScale = 0.24f;
+
+        void AddQuad(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float u0, float v0, float u1, float v1)
+        {
+            Vector3 cross = Vector3.Cross(p1 - p0, p2 - p0);
+            Vector3 normal = cross.LengthSquared() > 1e-10f ? Vector3.Normalize(cross) : Vector3.Up;
+            int s = verts.Count;
+            verts.Add(new VertexPositionNormalTexture(p0, normal, new Vector2(u0, v1)));
+            verts.Add(new VertexPositionNormalTexture(p1, normal, new Vector2(u1, v1)));
+            verts.Add(new VertexPositionNormalTexture(p2, normal, new Vector2(u1, v0)));
+            verts.Add(new VertexPositionNormalTexture(p3, normal, new Vector2(u0, v0)));
+            indices.AddRange([s, s + 1, s + 2, s, s + 2, s + 3]);
+        }
+
+        void AddQuoin(float yBottom, float sx, float sy, float sz, float topBevel, float uOff, float vOff)
+        {
+            float hx = sx * 0.5f;
+            float hz = sz * 0.5f;
+            float bev = MathF.Min(topBevel, MathF.Min(sx, MathF.Min(sy, sz)) * 0.25f);
+            float yMid = yBottom + sy - bev;
+            float yTop = yBottom + sy;
+
+            float uW = sx * uvScale;
+            float uD = sz * uvScale;
+            float vH = (sy - bev) * uvScale;
+            float vB = bev * uvScale;
+
+            AddQuad(new(-hx, yBottom, hz), new(hx, yBottom, hz), new(hx, yMid, hz), new(-hx, yMid, hz), uOff, vOff, uOff + uW, vOff + vH);
+            AddQuad(new(hx, yBottom, -hz), new(-hx, yBottom, -hz), new(-hx, yMid, -hz), new(hx, yMid, -hz), uOff, vOff, uOff + uW, vOff + vH);
+            AddQuad(new(-hx, yBottom, -hz), new(-hx, yBottom, hz), new(-hx, yMid, hz), new(-hx, yMid, -hz), uOff, vOff, uOff + uD, vOff + vH);
+            AddQuad(new(hx, yBottom, hz), new(hx, yBottom, -hz), new(hx, yMid, -hz), new(hx, yMid, hz), uOff, vOff, uOff + uD, vOff + vH);
+
+            AddQuad(new(-hx, yMid, hz), new(hx, yMid, hz), new(hx - bev, yTop, hz - bev), new(-hx + bev, yTop, hz - bev), uOff, vOff, uOff + uW, vOff + vB);
+            AddQuad(new(hx, yMid, -hz), new(-hx, yMid, -hz), new(-hx + bev, yTop, -hz + bev), new(hx - bev, yTop, -hz + bev), uOff, vOff, uOff + uW, vOff + vB);
+            AddQuad(new(-hx, yMid, -hz), new(-hx, yMid, hz), new(-hx + bev, yTop, hz - bev), new(-hx + bev, yTop, -hz + bev), uOff, vOff, uOff + uD, vOff + vB);
+            AddQuad(new(hx, yMid, hz), new(hx, yMid, -hz), new(hx - bev, yTop, -hz + bev), new(hx - bev, yTop, hz - bev), uOff, vOff, uOff + uD, vOff + vB);
+
+            AddQuad(new(-hx + bev, yTop, hz - bev), new(hx - bev, yTop, hz - bev), new(hx - bev, yTop, -hz + bev), new(-hx + bev, yTop, -hz + bev), uOff, vOff, uOff + uW, vOff + uD);
+        }
+
+        // Heavy battered base footing seated cleanly above town floor (Y = 0.025)
+        AddQuoin(0.025f, width + 0.26f, 0.695f, depth + 0.34f, 0.10f, 0.1f, 0.1f);
+
+        // Solid stacked alternating quoined stone courses tapering slightly upward (no hollow gaps)
+        int tiers = 5;
+        float startY = 0.72f;
+        float tierH = (height - 0.36f - startY) / tiers;
+        for (int t = 0; t < tiers; t++)
+        {
+            float frac = t / (float)(tiers - 1);
+            float taper = MathHelper.Lerp(1.0f, 0.88f, frac);
+            float alt = (t % 2 == 0) ? 0.05f : -0.04f;
+            AddQuoin(startY + t * tierH, width * taper + alt, tierH, depth * taper - alt * 0.8f, 0.05f, t * 0.23f, t * 0.19f);
+        }
+
+        // Carved overhanging pier cap sitting cleanly proud of the wall coping
+        AddQuoin(height - 0.36f, width + 0.16f, 0.36f, depth * 0.94f + 0.16f, 0.095f, 0.4f, 0.3f);
+
+        return new MeshData(device, [.. verts], [.. indices]);
+    }
+
     public static MeshData CreateFloorQuad(GraphicsDevice device, float size, float uvRepeat)
     {
         float h = size * 0.5f;

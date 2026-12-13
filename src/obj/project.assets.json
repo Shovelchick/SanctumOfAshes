@@ -204,7 +204,7 @@
     "/Users/csb/.nuget/packages/": {}
   },
   "project": {
-    "version": "0.0.3",
+    "version": "0.0.4",
     "restore": {
       "projectUniqueName": "/Users/csb/Repositories/SCG/SanctumOfAshes/src/SanctumOfAshes.csproj",
       "projectName": "SanctumOfAshes",

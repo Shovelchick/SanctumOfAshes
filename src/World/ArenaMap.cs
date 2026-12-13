@@ -22,7 +22,7 @@ public enum TownNpcKind
 
 public readonly record struct PillarProp(Vector3 Position, float Radius, float Height, bool Broken);
 public readonly record struct BrazierProp(Vector3 Position, float Radius);
-public readonly record struct WallSegment(Vector3 Center, Vector3 Size);
+public readonly record struct WallSegment(Vector3 Center, Vector3 Size, bool IsTownWall = false);
 public readonly record struct CratesProp(Vector3 Position, float Yaw, float Scale);
 public readonly record struct BuildingProp(Vector3 Position, Vector3 Size, float Yaw, Color WallTint, Color RoofTint, Color WindowGlow, string Label);
 public readonly record struct TreeProp(Vector3 Position, float Scale, float Yaw, bool Dead);
@@ -97,19 +97,19 @@ public sealed class ArenaMap
         float sideMid = gateHalf + sideSpan * 0.5f; // 13.7f
 
         // North wall (with North Gate at x = 0)
-        _walls.Add(new WallSegment(new Vector3(-sideMid, wallH * 0.5f, -townWall), new Vector3(sideSpan, wallH, wallT)));
-        _walls.Add(new WallSegment(new Vector3(sideMid, wallH * 0.5f, -townWall), new Vector3(sideSpan, wallH, wallT)));
+        _walls.Add(new WallSegment(new Vector3(-sideMid, wallH * 0.5f, -townWall), new Vector3(sideSpan, wallH, wallT), IsTownWall: true));
+        _walls.Add(new WallSegment(new Vector3(sideMid, wallH * 0.5f, -townWall), new Vector3(sideSpan, wallH, wallT), IsTownWall: true));
 
         // East wall (with East Gate at z = 0)
-        _walls.Add(new WallSegment(new Vector3(townWall, wallH * 0.5f, -sideMid), new Vector3(wallT, wallH, sideSpan)));
-        _walls.Add(new WallSegment(new Vector3(townWall, wallH * 0.5f, sideMid), new Vector3(wallT, wallH, sideSpan)));
+        _walls.Add(new WallSegment(new Vector3(townWall, wallH * 0.5f, -sideMid), new Vector3(wallT, wallH, sideSpan), IsTownWall: true));
+        _walls.Add(new WallSegment(new Vector3(townWall, wallH * 0.5f, sideMid), new Vector3(wallT, wallH, sideSpan), IsTownWall: true));
 
         // West wall (with West Gate at z = 0)
-        _walls.Add(new WallSegment(new Vector3(-townWall, wallH * 0.5f, -sideMid), new Vector3(wallT, wallH, sideSpan)));
-        _walls.Add(new WallSegment(new Vector3(-townWall, wallH * 0.5f, sideMid), new Vector3(wallT, wallH, sideSpan)));
+        _walls.Add(new WallSegment(new Vector3(-townWall, wallH * 0.5f, -sideMid), new Vector3(wallT, wallH, sideSpan), IsTownWall: true));
+        _walls.Add(new WallSegment(new Vector3(-townWall, wallH * 0.5f, sideMid), new Vector3(wallT, wallH, sideSpan), IsTownWall: true));
 
-        // South wall (solid)
-        _walls.Add(new WallSegment(new Vector3(0f, wallH * 0.5f, townWall), new Vector3(townWall * 2f + wallT, wallH, wallT)));
+        // South wall (solid, terminating cleanly inside the southern corner watchtower pillars)
+        _walls.Add(new WallSegment(new Vector3(0f, wallH * 0.5f, townWall), new Vector3(townWall * 2f - 0.2f, wallH, wallT), IsTownWall: true));
 
         // Stone gatehouse pillars flanking the 3 town gates + corner watchtowers
         Vector3[] gatePillars =

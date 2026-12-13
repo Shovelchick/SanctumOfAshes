@@ -29,6 +29,9 @@ public sealed class WorldRenderer : IDisposable
     private readonly MeshData _sanctuaryDiscMesh;
     private readonly MeshData _beamCylinderMesh;
     private readonly MeshData _quadDiscMesh;
+    private readonly MeshData _townWallBayMesh;
+    private readonly MeshData _outerWallBayMesh;
+    private readonly MeshData _wallButtressMesh;
 
     // Sculpted character & equipment meshes
     private readonly MeshData _torsoMesh;
@@ -65,7 +68,7 @@ public sealed class WorldRenderer : IDisposable
         _floorTex = ProceduralTextureFactory.CreateDungeonFloor(device, 512);
         _wildernessTex = ProceduralTextureFactory.CreateWildernessFloor(device, 512);
         _timberTex = ProceduralTextureFactory.CreateTimberPlanks(device, 256);
-        _wallTex = ProceduralTextureFactory.CreateStoneWall(device, 256);
+        _wallTex = ProceduralTextureFactory.CreateStoneWall(device, 512);
         _runeTex = ProceduralTextureFactory.CreateSanctuaryRuneDisc(device, 512);
         _metalTex = ProceduralTextureFactory.CreateMetalArmor(device, 256);
         _clothTex = ProceduralTextureFactory.CreateClothFabric(device, 256);
@@ -85,6 +88,9 @@ public sealed class WorldRenderer : IDisposable
         _sanctuaryDiscMesh = ProceduralMeshFactory.CreateCylinder(device, GameConfig.SanctuaryRadius + 0.5f, GameConfig.SanctuaryRadius, GameConfig.SanctuaryHeight, 32, true);
         _beamCylinderMesh = ProceduralMeshFactory.CreateCylinder(device, 0.24f, 0.06f, 1f, 14, false);
         _quadDiscMesh = ProceduralMeshFactory.CreateFloorQuad(device, 2f, 1f);
+        _townWallBayMesh = ProceduralMeshFactory.CreateReliefStoneWallBay(device, length: 4.65f, height: 4.0f, thickness: 1.6f, withBattlements: true);
+        _outerWallBayMesh = ProceduralMeshFactory.CreateReliefStoneWallBay(device, length: 6.0f, height: 6.0f, thickness: 2.2f, withBattlements: false);
+        _wallButtressMesh = ProceduralMeshFactory.CreateStoneButtress(device, width: 0.92f, height: 4.18f, depth: 2.26f);
 
         _torsoMesh = ProceduralMeshFactory.CreateTaperedTorso(device, 18);
         _limbMesh = ProceduralMeshFactory.CreateLimbCapsule(device, 0.26f, 0.36f, 12);
@@ -255,13 +261,12 @@ public sealed class WorldRenderer : IDisposable
                 specularPower: 18f);
         }
 
-        // 5. Fortified town walls & outer world perimeter walls
+        // 5. Fortified town walls & outer world perimeter walls (3D carved masonry relief bays + mortar core + buttresses)
         foreach (var wall in map.Walls)
         {
-            float cullR = MathF.Max(wall.Size.X, wall.Size.Z) * 0.5f + 68f;
+            float cullR = MathF.Max(wall.Size.X, wall.Size.Z) * 0.5f + 72f;
             if (!IsVisible(wall.Center, focus, cullR)) continue;
-            Matrix world = Matrix.CreateScale(wall.Size) * Matrix.CreateTranslation(wall.Center);
-            DrawLit(_boxMesh, world, _wallTex, new Color(214, 212, 226), specularPower: 12f);
+            DrawReliefWallSegment(wall, focus);
         }
 
         // 6. Ashehaven medieval town buildings
@@ -338,6 +343,66 @@ public sealed class WorldRenderer : IDisposable
             DrawLit(_boxMesh,
                 Matrix.CreateScale(2.25f * prop.Scale, 0.24f * prop.Scale, 1.28f * prop.Scale) * baseRot * Matrix.CreateTranslation(p + Vector3.Up * (1.02f * prop.Scale)),
                 _wallTex, new Color(212, 214, 226), specularPower: 14f);
+        }
+    }
+
+    private void DrawReliefWallSegment(WallSegment wall, Vector3 focus)
+    {
+        bool alongX = wall.Size.X >= wall.Size.Z;
+        float totalLen = alongX ? wall.Size.X : wall.Size.Z;
+        float wallThick = alongX ? wall.Size.Z : wall.Size.X;
+        float wallH = wall.Size.Y;
+        Matrix rot = alongX ? Matrix.Identity : Matrix.CreateRotationY(MathHelper.PiOver2);
+
+        // 1. Solid recessed mortar core strictly bounded between plinth top and coping bottom (zero coplanar Z-fighting)
+        float coreBottomY = MathF.Min(0.64f, wallH * 0.16f) - 0.02f;
+        float coreTopY = wallH - 0.30f;
+        float coreH = MathF.Max(0.4f, coreTopY - coreBottomY);
+        float coreThick = MathF.Max(0.2f, wallThick - 0.22f);
+        Vector3 coreSize = alongX
+            ? new Vector3(wall.Size.X - 0.04f, coreH, coreThick)
+            : new Vector3(coreThick, coreH, wall.Size.Z - 0.04f);
+        Color mortarTint = wall.IsTownWall ? new Color(134, 132, 144) : new Color(122, 120, 134);
+        DrawLit(_boxMesh, Matrix.CreateScale(coreSize) * Matrix.CreateTranslation(wall.Center.X, coreBottomY + coreH * 0.5f, wall.Center.Z), _wallTex, mortarTint, specularPower: 10f);
+
+        // 2. Tile 3D relief masonry bays along the wall span with per-bay visibility culling
+        MeshData bayMesh = wall.IsTownWall ? _townWallBayMesh : _outerWallBayMesh;
+        float refLen = wall.IsTownWall ? 4.65f : 6.0f;
+        float refH = wall.IsTownWall ? 4.0f : 6.0f;
+        float refThick = wall.IsTownWall ? 1.6f : 2.2f;
+
+        int bayCount = Math.Max(1, (int)MathF.Round(totalLen / refLen));
+        float bayLen = totalLen / bayCount;
+        Matrix bayScale = Matrix.CreateScale(bayLen / refLen, wallH / refH, wallThick / refThick);
+
+        for (int i = 0; i < bayCount; i++)
+        {
+            float offset = -totalLen * 0.5f + (i + 0.5f) * bayLen;
+            Vector3 bayPos = alongX
+                ? new Vector3(wall.Center.X + offset, 0f, wall.Center.Z)
+                : new Vector3(wall.Center.X, 0f, wall.Center.Z + offset);
+
+            if (!IsVisible(bayPos, focus, 72f)) continue;
+
+            Color stoneTint = wall.IsTownWall
+                ? (i % 2 == 0 ? new Color(228, 224, 232) : new Color(216, 214, 224))
+                : (i % 2 == 0 ? new Color(198, 196, 210) : new Color(188, 186, 202));
+            DrawLit(bayMesh, bayScale * rot * Matrix.CreateTranslation(bayPos), _wallTex, stoneTint, specularPower: 14f);
+        }
+
+        // 3. Carved stone buttress piers at regular intervals along Ashehaven's town walls
+        if (wall.IsTownWall && bayCount >= 2)
+        {
+            for (int i = 2; i < bayCount; i += 2)
+            {
+                float jointOffset = -totalLen * 0.5f + i * bayLen;
+                Vector3 pierPos = alongX
+                    ? new Vector3(wall.Center.X + jointOffset, 0f, wall.Center.Z)
+                    : new Vector3(wall.Center.X, 0f, wall.Center.Z + jointOffset);
+
+                if (!IsVisible(pierPos, focus, 72f)) continue;
+                DrawLit(_wallButtressMesh, rot * Matrix.CreateTranslation(pierPos), _wallTex, new Color(210, 208, 220), specularPower: 14f);
+            }
         }
     }
 
@@ -1376,6 +1441,9 @@ public sealed class WorldRenderer : IDisposable
         _sanctuaryDiscMesh.Dispose();
         _beamCylinderMesh.Dispose();
         _quadDiscMesh.Dispose();
+        _townWallBayMesh.Dispose();
+        _outerWallBayMesh.Dispose();
+        _wallButtressMesh.Dispose();
 
         _torsoMesh.Dispose();
         _limbMesh.Dispose();

@@ -169,10 +169,10 @@ public sealed class HudRenderer : IDisposable
             if (!hovered && dx * dx + dz * dz > 28f * 28f) continue;
             if (!camera.TryWorldToScreen(npc.Position + Vector3.Up * 2.55f, vp, out var screenPos)) continue;
 
-            Vector2 nameSize = _font.Measure(npc.Name, 1.38f);
-            Vector2 roleSize = _font.Measure(npc.Role, 1.05f);
-            int boxW = (int)MathF.Max(nameSize.X, roleSize.X) + 26;
-            int boxH = 36;
+            Vector2 nameSize = _font.Measure(npc.Name, 1.65f);
+            Vector2 roleSize = _font.Measure(npc.Role, 1.38f);
+            int boxW = (int)MathF.Max(nameSize.X, roleSize.X) + 28;
+            int boxH = 44;
             int lift = hovered ? 4 : 0;
             var box = new Rectangle((int)(screenPos.X - boxW * 0.5f), (int)(screenPos.Y - boxH * 0.5f) - lift, boxW, boxH);
 
@@ -183,9 +183,9 @@ public sealed class HudRenderer : IDisposable
                 corner: 8,
                 shadowAlpha: hovered ? 145 : 95);
 
-            DrawNineSlice(_roundedTex, new Rectangle(box.X + 4, box.Y + 5, 3, box.Height - 10), npc.AccentColor, 2);
-            _font.Draw(_spriteBatch, npc.Name, new Vector2(box.X + 13, box.Y + 5), hovered ? Color.White : npc.AccentColor, 1.38f);
-            _font.Draw(_spriteBatch, npc.Role, new Vector2(box.X + 13, box.Y + 21), TextMuted, 1.05f, shadow: false);
+            DrawNineSlice(_roundedTex, new Rectangle(box.X + 4, box.Y + 6, 3, box.Height - 12), npc.AccentColor, 2);
+            _font.Draw(_spriteBatch, npc.Name, new Vector2(box.X + 14, box.Y + 6), hovered ? Color.White : npc.AccentColor, 1.65f);
+            _font.Draw(_spriteBatch, npc.Role, new Vector2(box.X + 14, box.Y + 25), TextMuted, 1.38f, shadow: false);
         }
 
         // Sleek rounded health bars above damaged enemies
@@ -225,13 +225,13 @@ public sealed class HudRenderer : IDisposable
             if (!camera.TryWorldToScreen(drop.Position + Vector3.Up * 1.18f, vp, out var screenPos)) continue;
 
             bool hovered = drop == combat.HoveredLoot;
-            float fontScale = hovered ? 1.5f : 1.38f;
+            float fontScale = hovered ? 1.75f : 1.6f;
             string label = drop.Item.Name;
             Vector2 size = _font.Measure(label, fontScale);
 
-            int padLeft = 14;
-            int padRight = 10;
-            int padY = 5;
+            int padLeft = 15;
+            int padRight = 12;
+            int padY = 6;
             int lift = hovered ? 3 : 0;
 
             var box = new Rectangle(
@@ -274,7 +274,7 @@ public sealed class HudRenderer : IDisposable
     private void DrawRunStatsPill(CombatSystem combat)
     {
         var stats = combat.Player.Stats;
-        var rect = new Rectangle(20, 20, 438, 52);
+        var rect = new Rectangle(20, 20, 496, 62);
         Color accent = combat.IsPlayerInTown ? new Color(110, 238, 198) : GoldAccent;
         DrawGlassCard(rect, GlassFill, combat.IsPlayerInTown ? WithAlpha(accent, 145) : BorderSubtle, corner: 12, shadowAlpha: 125);
 
@@ -282,11 +282,11 @@ public sealed class HudRenderer : IDisposable
         DrawRect(new Rectangle(rect.X + 14, rect.Y + 1, rect.Width - 28, 1), WithAlpha(accent, 80));
 
         // Left zone readout
-        int zoneW = 204;
+        int zoneW = 236;
         string zoneLabel = combat.IsPlayerInTown ? "SAFE ZONE" : "REGION";
         string zoneName = ArenaMap.GetRegionDisplayName(combat.CurrentRegion);
-        _font.Draw(_spriteBatch, zoneLabel, new Vector2(rect.X + 16, rect.Y + 9), combat.IsPlayerInTown ? accent : TextMuted, 1.05f, shadow: false);
-        _font.Draw(_spriteBatch, zoneName, new Vector2(rect.X + 16, rect.Y + 25), combat.IsPlayerInTown ? Color.White : GoldAccent, 1.55f);
+        _font.Draw(_spriteBatch, zoneLabel, new Vector2(rect.X + 16, rect.Y + 10), combat.IsPlayerInTown ? accent : TextMuted, 1.38f, shadow: false);
+        _font.Draw(_spriteBatch, zoneName, new Vector2(rect.X + 16, rect.Y + 30), combat.IsPlayerInTown ? Color.White : GoldAccent, 1.8f);
 
         // Right 3 numeric columns
         int statX = rect.X + zoneW;
@@ -300,12 +300,12 @@ public sealed class HudRenderer : IDisposable
     {
         if (showDivider)
         {
-            DrawRect(new Rectangle(x, y + 11, 1, h - 22), new Color(255, 255, 255, 24));
+            DrawRect(new Rectangle(x, y + 12, 1, h - 24), new Color(255, 255, 255, 24));
         }
 
         float cx = x + w * 0.5f;
-        _font.DrawCentered(_spriteBatch, label, new Vector2(cx, y + 14), TextMuted, 1.15f, shadow: false);
-        _font.DrawCentered(_spriteBatch, value, new Vector2(cx, y + 34), valueColor, 1.95f);
+        _font.DrawCentered(_spriteBatch, label, new Vector2(cx, y + 16), TextMuted, 1.4f, shadow: false);
+        _font.DrawCentered(_spriteBatch, value, new Vector2(cx, y + 40), valueColor, 2.15f);
     }
 
     private void DrawTopTargetBar(Viewport vp, CombatSystem combat)
@@ -317,8 +317,8 @@ public sealed class HudRenderer : IDisposable
         }
 
         bool isBoss = featured.Kind == EnemyKind.CryptWardenBoss;
-        int w = isBoss ? 484 : 420;
-        int h = 56;
+        int w = isBoss ? 520 : 456;
+        int h = 62;
         var rect = new Rectangle((vp.Width - w) / 2, 20, w, h);
 
         Color accent = isBoss
@@ -343,23 +343,23 @@ public sealed class HudRenderer : IDisposable
         if (isBoss || featured.IsElite)
         {
             string tag = isBoss ? "BOSS" : "ELITE";
-            Vector2 tagSize = _font.Measure(tag, 1.15f);
-            var tagRect = new Rectangle(titleX, rect.Y + 9, (int)tagSize.X + 12, 16);
+            Vector2 tagSize = _font.Measure(tag, 1.4f);
+            var tagRect = new Rectangle(titleX, rect.Y + 9, (int)tagSize.X + 14, 20);
             DrawNineSlice(_roundedTex, tagRect, WithAlpha(accent, 52), 5);
             DrawNineSlice(_roundedBorderTex, tagRect, WithAlpha(accent, 185), 5);
-            _font.DrawCentered(_spriteBatch, tag, new Vector2(tagRect.Center.X, tagRect.Center.Y), accent, 1.15f, shadow: false);
-            titleX = tagRect.Right + 8;
+            _font.DrawCentered(_spriteBatch, tag, new Vector2(tagRect.Center.X, tagRect.Center.Y), accent, 1.4f, shadow: false);
+            titleX = tagRect.Right + 10;
         }
 
-        _font.Draw(_spriteBatch, featured.DisplayName, new Vector2(titleX, rect.Y + 10), TextPrimary, 1.55f);
+        _font.Draw(_spriteBatch, featured.DisplayName, new Vector2(titleX, rect.Y + 11), TextPrimary, 1.75f);
 
         // Numeric HP on top-right
         string hpText = $"{MathF.Ceiling(featured.Health)} / {MathF.Ceiling(featured.MaxHealth)}";
-        Vector2 hpSize = _font.Measure(hpText, 1.25f);
-        _font.Draw(_spriteBatch, hpText, new Vector2(rect.Right - 14 - hpSize.X, rect.Y + 12), TextMuted, 1.25f);
+        Vector2 hpSize = _font.Measure(hpText, 1.5f);
+        _font.Draw(_spriteBatch, hpText, new Vector2(rect.Right - 14 - hpSize.X, rect.Y + 13), TextMuted, 1.5f);
 
         // Rounded glossy health bar
-        var track = new Rectangle(rect.X + 14, rect.Y + 34, rect.Width - 28, 11);
+        var track = new Rectangle(rect.X + 14, rect.Y + 39, rect.Width - 28, 12);
         DrawNineSlice(_roundedTex, track, new Color(28, 16, 22, 235), 5);
 
         float pct = Math.Clamp(featured.Health / featured.MaxHealth, 0f, 1f);
@@ -507,7 +507,7 @@ public sealed class HudRenderer : IDisposable
         DrawDot(center, 3, Color.White);
 
         // Subtle north indicator
-        _font.DrawCentered(_spriteBatch, "N", new Vector2(center.X, rect.Y + 12), new Color(186, 198, 222, 195), 1.1f, shadow: false);
+        _font.DrawCentered(_spriteBatch, "N", new Vector2(center.X, rect.Y + 14), new Color(196, 208, 232, 210), 1.45f, shadow: false);
     }
 
     private void DrawBottomActionBar(Viewport vp, CombatSystem combat, float totalTime, Point mousePoint)
@@ -516,7 +516,7 @@ public sealed class HudRenderer : IDisposable
         int dockW = 556;
         int dockH = 104;
         int dockX = (vp.Width - dockW) / 2;
-        int dockY = vp.Height - dockH - 26;
+        int dockY = vp.Height - dockH - 32;
 
         // Floating dark-glass action dock
         var dockRect = new Rectangle(dockX, dockY, dockW, dockH);
@@ -525,7 +525,7 @@ public sealed class HudRenderer : IDisposable
 
         // Flanking Crimson Health Orb (left) & Sapphire Mana Orb (right)
         int orbSize = 118;
-        int orbY = vp.Height - orbSize - 20;
+        int orbY = vp.Height - orbSize - 24;
         DrawResourceOrb(
             new Rectangle(dockX - orbSize + 10, orbY, orbSize, orbSize),
             p.Health / p.Stats.MaxHealth,
@@ -610,18 +610,18 @@ public sealed class HudRenderer : IDisposable
         _font.DrawCentered(
             _spriteBatch,
             "LMB MOVE/ATTACK   •   WASD MOVE   •   T TOWN PORTAL   •   TAB GEAR   •   ALT LOOT   •   SCROLL ZOOM",
-            new Vector2(vp.Width * 0.5f, vp.Height - 12),
-            new Color(148, 156, 178, 185),
-            1.15f,
+            new Vector2(vp.Width * 0.5f, vp.Height - 15),
+            new Color(172, 180, 202, 210),
+            1.45f,
             shadow: false);
 
         // Floating tooltip above hovered skill tile
         if (hoveredTitle is not null && hoveredMeta is not null)
         {
-            Vector2 tSize = _font.Measure(hoveredTitle, 1.45f);
-            Vector2 mSize = _font.Measure(hoveredMeta, 1.15f);
-            int tipW = (int)MathF.Max(tSize.X, mSize.X) + 24;
-            int tipH = 44;
+            Vector2 tSize = _font.Measure(hoveredTitle, 1.75f);
+            Vector2 mSize = _font.Measure(hoveredMeta, 1.45f);
+            int tipW = (int)MathF.Max(tSize.X, mSize.X) + 30;
+            int tipH = 52;
             var tipRect = new Rectangle(
                 Math.Clamp(hoveredRect.Center.X - tipW / 2, 12, vp.Width - tipW - 12),
                 hoveredRect.Y - tipH - 12,
@@ -629,8 +629,8 @@ public sealed class HudRenderer : IDisposable
                 tipH);
 
             DrawGlassCard(tipRect, GlassFillDeep, BorderAccent, corner: 9, shadowAlpha: 155);
-            _font.DrawCentered(_spriteBatch, hoveredTitle, new Vector2(tipRect.Center.X, tipRect.Y + 14), TextPrimary, 1.45f);
-            _font.DrawCentered(_spriteBatch, hoveredMeta, new Vector2(tipRect.Center.X, tipRect.Y + 31), TextMuted, 1.15f, shadow: false);
+            _font.DrawCentered(_spriteBatch, hoveredTitle, new Vector2(tipRect.Center.X, tipRect.Y + 16), TextPrimary, 1.75f);
+            _font.DrawCentered(_spriteBatch, hoveredMeta, new Vector2(tipRect.Center.X, tipRect.Y + 36), TextMuted, 1.45f, shadow: false);
         }
     }
 
@@ -683,8 +683,8 @@ public sealed class HudRenderer : IDisposable
             WithAlpha(brightLiquid, 85));
 
         // Clean centered numeric value + micro-label
-        _font.DrawCentered(_spriteBatch, valueText, new Vector2(bounds.Center.X, bounds.Center.Y - 5), Color.White, 2.35f);
-        _font.DrawCentered(_spriteBatch, subLabel, new Vector2(bounds.Center.X, bounds.Center.Y + 18), new Color(210, 218, 236, 195), 1.1f, shadow: false);
+        _font.DrawCentered(_spriteBatch, valueText, new Vector2(bounds.Center.X, bounds.Center.Y - 6), Color.White, 2.45f);
+        _font.DrawCentered(_spriteBatch, subLabel, new Vector2(bounds.Center.X, bounds.Center.Y + 20), new Color(216, 224, 242, 215), 1.45f, shadow: false);
     }
 
     private void DrawSkillSlot(
@@ -762,19 +762,19 @@ public sealed class HudRenderer : IDisposable
         DrawNineSlice(_roundedBorderTex, rect, border, 10);
 
         // Modern keycap pill badge in top-left corner
-        Vector2 hkSize = _font.Measure(hotkey, 1.05f);
-        var keyPill = new Rectangle(rect.X + 4, rect.Y + 4, (int)hkSize.X + 8, 15);
-        DrawNineSlice(_roundedTex, keyPill, new Color(8, 10, 16, 215), 4);
-        DrawNineSlice(_roundedBorderTex, keyPill, new Color(120, 132, 160, 110), 4);
-        _font.DrawCentered(_spriteBatch, hotkey, new Vector2(keyPill.Center.X, keyPill.Center.Y), new Color(216, 222, 238), 1.05f, shadow: false);
+        Vector2 hkSize = _font.Measure(hotkey, 1.38f);
+        var keyPill = new Rectangle(rect.X + 3, rect.Y + 3, (int)hkSize.X + 10, 18);
+        DrawNineSlice(_roundedTex, keyPill, new Color(8, 10, 16, 225), 4);
+        DrawNineSlice(_roundedBorderTex, keyPill, new Color(130, 142, 172, 125), 4);
+        _font.DrawCentered(_spriteBatch, hotkey, new Vector2(keyPill.Center.X, keyPill.Center.Y), new Color(226, 232, 246), 1.38f, shadow: false);
 
         // Optional charge/count pill in bottom-right corner
         if (badge is not null)
         {
-            Vector2 bSize = _font.Measure(badge, 1.1f);
-            var badgeRect = new Rectangle(rect.Right - (int)bSize.X - 11, rect.Bottom - 18, (int)bSize.X + 8, 15);
-            DrawNineSlice(_roundedTex, badgeRect, new Color(10, 12, 18, 225), 4);
-            _font.DrawCentered(_spriteBatch, badge, new Vector2(badgeRect.Center.X, badgeRect.Center.Y), available ? TextPrimary : TextMuted, 1.1f, shadow: false);
+            Vector2 bSize = _font.Measure(badge, 1.4f);
+            var badgeRect = new Rectangle(rect.Right - (int)bSize.X - 13, rect.Bottom - 21, (int)bSize.X + 10, 18);
+            DrawNineSlice(_roundedTex, badgeRect, new Color(10, 12, 18, 230), 4);
+            _font.DrawCentered(_spriteBatch, badge, new Vector2(badgeRect.Center.X, badgeRect.Center.Y), available ? TextPrimary : TextMuted, 1.4f, shadow: false);
         }
     }
 
@@ -819,61 +819,63 @@ public sealed class HudRenderer : IDisposable
     {
         _backpackHitboxes.Clear();
 
-        int w = 420;
-        int h = Math.Min(540, vp.Height - 230);
+        int w = 468;
+        int h = Math.Min(600, vp.Height - 220);
         var panel = new Rectangle(vp.Width - w - 20, 210, w, h);
 
         DrawGlassCard(panel, GlassFillDeep, BorderAccent, corner: 14, shadowAlpha: 170);
         DrawRect(new Rectangle(panel.X + 18, panel.Y + 1, panel.Width - 36, 2), WithAlpha(GoldAccent, 130));
 
         int y = panel.Y + 16;
-        _font.Draw(_spriteBatch, "HERO & GEAR", new Vector2(panel.X + 18, y), GoldAccent, 1.95f);
+        _font.Draw(_spriteBatch, "HERO & GEAR", new Vector2(panel.X + 18, y), GoldAccent, 2.1f);
 
         // TAB close badge on top-right
-        var tabBadge = new Rectangle(panel.Right - 58, y - 2, 40, 20);
+        var tabBadge = new Rectangle(panel.Right - 66, y - 2, 48, 24);
         DrawNineSlice(_roundedTex, tabBadge, GlassCardFill, 6);
         DrawNineSlice(_roundedBorderTex, tabBadge, BorderSubtle, 6);
-        _font.DrawCentered(_spriteBatch, "TAB", new Vector2(tabBadge.Center.X, tabBadge.Center.Y), TextMuted, 1.15f, shadow: false);
-        y += 32;
+        _font.DrawCentered(_spriteBatch, "TAB", new Vector2(tabBadge.Center.X, tabBadge.Center.Y), TextMuted, 1.4f, shadow: false);
+        y += 34;
 
         // 4 Stat Pill Cards in a neat row
         var s = combat.Player.Stats;
         int statGap = 8;
         int statW = (w - 36 - statGap * 3) / 4;
-        DrawMiniStatCard(new Rectangle(panel.X + 18 + (statW + statGap) * 0, y, statW, 44), "DMG", $"{(int)s.BaseDamage}", EmberAccent);
-        DrawMiniStatCard(new Rectangle(panel.X + 18 + (statW + statGap) * 1, y, statW, 44), "ARMOR", $"{(int)s.ArmorRating}", new Color(138, 192, 248));
-        DrawMiniStatCard(new Rectangle(panel.X + 18 + (statW + statGap) * 2, y, statW, 44), "CRIT", $"{(int)(s.CritChance * 100f)}%", GoldAccent);
-        DrawMiniStatCard(new Rectangle(panel.X + 18 + (statW + statGap) * 3, y, statW, 44), "SPD", $"{s.MoveSpeed:0.0}", new Color(124, 228, 184));
-        y += 58;
+        DrawMiniStatCard(new Rectangle(panel.X + 18 + (statW + statGap) * 0, y, statW, 50), "DMG", $"{(int)s.BaseDamage}", EmberAccent);
+        DrawMiniStatCard(new Rectangle(panel.X + 18 + (statW + statGap) * 1, y, statW, 50), "ARMOR", $"{(int)s.ArmorRating}", new Color(138, 192, 248));
+        DrawMiniStatCard(new Rectangle(panel.X + 18 + (statW + statGap) * 2, y, statW, 50), "CRIT", $"{(int)(s.CritChance * 100f)}%", GoldAccent);
+        DrawMiniStatCard(new Rectangle(panel.X + 18 + (statW + statGap) * 3, y, statW, 50), "SPD", $"{s.MoveSpeed:0.0}", new Color(124, 228, 184));
+        y += 64;
 
-        _font.Draw(_spriteBatch, "EQUIPPED", new Vector2(panel.X + 18, y), TextMuted, 1.25f, shadow: false);
-        y += 18;
+        _font.Draw(_spriteBatch, "EQUIPPED", new Vector2(panel.X + 18, y), TextMuted, 1.5f, shadow: false);
+        y += 22;
 
-        DrawGearRow(new Rectangle(panel.X + 16, y, w - 32, 42), "WEAPON", s.Weapon, hovered: false, equipHint: false); y += 48;
-        DrawGearRow(new Rectangle(panel.X + 16, y, w - 32, 42), "ARMOR", s.Armor, hovered: false, equipHint: false); y += 48;
-        DrawGearRow(new Rectangle(panel.X + 16, y, w - 32, 42), "AMULET", s.Amulet, hovered: false, equipHint: false); y += 56;
+        DrawGearRow(new Rectangle(panel.X + 16, y, w - 32, 48), "WEAPON", s.Weapon, hovered: false, equipHint: false); y += 54;
+        DrawGearRow(new Rectangle(panel.X + 16, y, w - 32, 48), "ARMOR", s.Armor, hovered: false, equipHint: false); y += 54;
+        DrawGearRow(new Rectangle(panel.X + 16, y, w - 32, 48), "AMULET", s.Amulet, hovered: false, equipHint: false); y += 60;
 
-        _font.Draw(_spriteBatch, $"BACKPACK ({combat.Player.Backpack.Count})", new Vector2(panel.X + 18, y), TextMuted, 1.25f, shadow: false);
-        _font.Draw(_spriteBatch, "CLICK TO EQUIP", new Vector2(panel.Right - 114, y), new Color(128, 138, 160), 1.1f, shadow: false);
-        y += 20;
+        _font.Draw(_spriteBatch, $"BACKPACK ({combat.Player.Backpack.Count})", new Vector2(panel.X + 18, y), TextMuted, 1.5f, shadow: false);
+        string equipHintText = "CLICK TO EQUIP";
+        Vector2 hintSize = _font.Measure(equipHintText, 1.38f);
+        _font.Draw(_spriteBatch, equipHintText, new Vector2(panel.Right - 18 - hintSize.X, y + 1), new Color(140, 150, 174), 1.38f, shadow: false);
+        y += 24;
 
         if (combat.Player.Backpack.Count == 0)
         {
-            var emptyBox = new Rectangle(panel.X + 16, y, w - 32, 48);
+            var emptyBox = new Rectangle(panel.X + 16, y, w - 32, 50);
             DrawNineSlice(_roundedTex, emptyBox, new Color(16, 18, 28, 165), 8);
             DrawNineSlice(_roundedBorderTex, emptyBox, new Color(64, 72, 92, 90), 8);
-            _font.DrawCentered(_spriteBatch, "SLAY MONSTERS TO FIND LOOT", new Vector2(emptyBox.Center.X, emptyBox.Center.Y), TextMuted, 1.3f, shadow: false);
+            _font.DrawCentered(_spriteBatch, "SLAY MONSTERS TO FIND LOOT", new Vector2(emptyBox.Center.X, emptyBox.Center.Y), TextMuted, 1.5f, shadow: false);
             return;
         }
 
-        for (int i = 0; i < combat.Player.Backpack.Count && y + 40 < panel.Bottom - 10; i++)
+        for (int i = 0; i < combat.Player.Backpack.Count && y + 46 < panel.Bottom - 10; i++)
         {
             var item = combat.Player.Backpack[i];
-            var row = new Rectangle(panel.X + 16, y, w - 32, 40);
+            var row = new Rectangle(panel.X + 16, y, w - 32, 46);
             _backpackHitboxes.Add((row, i));
             bool hovered = row.Contains(mousePoint);
             DrawGearRow(row, item.Slot.ToString().ToUpperInvariant(), item, hovered, equipHint: hovered);
-            y += 45;
+            y += 51;
         }
     }
 
@@ -881,8 +883,8 @@ public sealed class HudRenderer : IDisposable
     {
         DrawNineSlice(_roundedTex, rect, GlassCardFill, 8);
         DrawNineSlice(_roundedBorderTex, rect, BorderSubtle, 8);
-        _font.DrawCentered(_spriteBatch, label, new Vector2(rect.Center.X, rect.Y + 12), TextMuted, 1.05f, shadow: false);
-        _font.DrawCentered(_spriteBatch, value, new Vector2(rect.Center.X, rect.Y + 30), accent, 1.75f);
+        _font.DrawCentered(_spriteBatch, label, new Vector2(rect.Center.X, rect.Y + 14), TextMuted, 1.38f, shadow: false);
+        _font.DrawCentered(_spriteBatch, value, new Vector2(rect.Center.X, rect.Y + 34), accent, 1.95f);
     }
 
     private void DrawGearRow(Rectangle rect, string slotLabel, LootItem? item, bool hovered, bool equipHint)
@@ -899,20 +901,20 @@ public sealed class HudRenderer : IDisposable
 
         if (item is null)
         {
-            _font.Draw(_spriteBatch, $"{slotLabel}  •  EMPTY", new Vector2(rect.X + 14, rect.Center.Y - 5), new Color(110, 118, 138), 1.3f, shadow: false);
+            _font.Draw(_spriteBatch, $"{slotLabel}  •  EMPTY", new Vector2(rect.X + 15, rect.Center.Y - 6), new Color(124, 132, 154), 1.5f, shadow: false);
             return;
         }
 
-        _font.Draw(_spriteBatch, item.Name, new Vector2(rect.X + 14, rect.Y + 7), item.RarityColor, 1.4f);
-        _font.Draw(_spriteBatch, item.ShortSummary(), new Vector2(rect.X + 14, rect.Y + 24), TextMuted, 1.15f, shadow: false);
+        _font.Draw(_spriteBatch, item.Name, new Vector2(rect.X + 15, rect.Y + 8), item.RarityColor, 1.65f);
+        _font.Draw(_spriteBatch, item.ShortSummary(), new Vector2(rect.X + 15, rect.Y + 27), TextMuted, 1.4f, shadow: false);
 
         // Slot pill or EQUIP pill on the right
         string rightTag = equipHint ? "EQUIP" : slotLabel;
-        Vector2 tagSize = _font.Measure(rightTag, 1.0f);
-        var pill = new Rectangle(rect.Right - (int)tagSize.X - 18, rect.Center.Y - 9, (int)tagSize.X + 12, 18);
+        Vector2 tagSize = _font.Measure(rightTag, 1.35f);
+        var pill = new Rectangle(rect.Right - (int)tagSize.X - 20, rect.Center.Y - 11, (int)tagSize.X + 14, 22);
         DrawNineSlice(_roundedTex, pill, equipHint ? WithAlpha(GoldAccent, 55) : new Color(10, 12, 18, 195), 5);
         DrawNineSlice(_roundedBorderTex, pill, equipHint ? GoldAccent : new Color(92, 102, 126, 95), 5);
-        _font.DrawCentered(_spriteBatch, rightTag, new Vector2(pill.Center.X, pill.Center.Y), equipHint ? GoldAccent : TextMuted, 1.0f, shadow: false);
+        _font.DrawCentered(_spriteBatch, rightTag, new Vector2(pill.Center.X, pill.Center.Y), equipHint ? GoldAccent : TextMuted, 1.35f, shadow: false);
     }
 
     private void DrawTitleOverlay(Viewport vp, float totalTime, Point mousePoint)
@@ -926,25 +928,25 @@ public sealed class HudRenderer : IDisposable
             new Rectangle(vp.Width / 2 - 360, (int)(vp.Height * 0.22f) - 90, 720, 380),
             new Color(235, 134, 52, 46));
 
-        int cardW = Math.Min(680, vp.Width - 48);
-        int cardH = 310;
+        int cardW = Math.Min(740, vp.Width - 48);
+        int cardH = 330;
         var card = new Rectangle((vp.Width - cardW) / 2, (vp.Height - cardH) / 2 - 16, cardW, cardH);
 
         DrawGlassCard(card, new Color(11, 13, 21, 224), BorderAccent, corner: 16, shadowAlpha: 185);
         DrawRect(new Rectangle(card.X + 28, card.Y + 1, card.Width - 56, 2), WithAlpha(GoldAccent, 165));
 
         // Small version pill at top of title card
-        var verPill = new Rectangle(card.Center.X - 108, card.Y + 24, 216, 22);
+        var verPill = new Rectangle(card.Center.X - 148, card.Y + 24, 296, 28);
         DrawNineSlice(_roundedTex, verPill, new Color(242, 198, 108, 28), 8);
         DrawNineSlice(_roundedBorderTex, verPill, new Color(242, 198, 108, 115), 8);
-        _font.DrawCentered(_spriteBatch, "ACTION RPG PROTOTYPE  •  V0.0.3", new Vector2(verPill.Center.X, verPill.Center.Y), GoldAccent, 1.15f, shadow: false);
+        _font.DrawCentered(_spriteBatch, "ACTION RPG PROTOTYPE  •  V0.0.4", new Vector2(verPill.Center.X, verPill.Center.Y), GoldAccent, 1.45f, shadow: false);
 
         // Hero title
-        _font.DrawCentered(_spriteBatch, "SANCTUM OF ASHES", new Vector2(card.Center.X, card.Y + 96), Color.White, 4.4f);
-        _font.DrawCentered(_spriteBatch, "ASHEHAVEN & THE OUTER WILDS  •  SLAY THE WARDEN", new Vector2(card.Center.X, card.Y + 138), TextMuted, 1.5f);
+        _font.DrawCentered(_spriteBatch, "SANCTUM OF ASHES", new Vector2(card.Center.X, card.Y + 100), Color.White, 4.4f);
+        _font.DrawCentered(_spriteBatch, "ASHEHAVEN & THE OUTER WILDS  •  SLAY THE WARDEN", new Vector2(card.Center.X, card.Y + 146), TextMuted, 1.75f);
 
         // Modern animated CTA pill button
-        var startBtn = new Rectangle(card.Center.X - 175, card.Y + 180, 350, 52);
+        var startBtn = new Rectangle(card.Center.X - 180, card.Y + 190, 360, 54);
         bool hovered = startBtn.Contains(mousePoint);
         float pulse = 0.84f + MathF.Sin(totalTime * 3.2f) * 0.16f;
 
@@ -956,20 +958,20 @@ public sealed class HudRenderer : IDisposable
         DrawNineSlice(_roundedTex, startBtn, hovered ? new Color(235, 128, 54, 245) : new Color(212, 104, 42, 232), 12);
         _spriteBatch.Draw(_barSheenTex, new Rectangle(startBtn.X + 2, startBtn.Y + 2, startBtn.Width - 4, startBtn.Height / 2), new Color(255, 255, 255, 120));
         DrawNineSlice(_roundedBorderTex, startBtn, new Color(255, 222, 160, hovered ? 245 : 185), 12);
-        _font.DrawCentered(_spriteBatch, "ENTER ASHEHAVEN", new Vector2(startBtn.Center.X, startBtn.Center.Y), Color.White, 2.0f);
+        _font.DrawCentered(_spriteBatch, "ENTER ASHEHAVEN", new Vector2(startBtn.Center.X, startBtn.Center.Y), Color.White, 2.05f);
 
-        _font.DrawCentered(_spriteBatch, "PRESS ENTER, SPACE, OR CLICK TO BEGIN", new Vector2(card.Center.X, card.Bottom - 30), TextMuted, 1.2f, shadow: false);
+        _font.DrawCentered(_spriteBatch, "PRESS ENTER, SPACE, OR CLICK TO BEGIN", new Vector2(card.Center.X, card.Bottom - 32), TextMuted, 1.48f, shadow: false);
 
         // Clean bottom controls pill
-        var ctrlPill = new Rectangle((vp.Width - 740) / 2, card.Bottom + 26, Math.Min(740, vp.Width - 40), 36);
+        var ctrlPill = new Rectangle((vp.Width - 920) / 2, card.Bottom + 24, Math.Min(920, vp.Width - 36), 42);
         ctrlPill.X = (vp.Width - ctrlPill.Width) / 2;
         DrawGlassCard(ctrlPill, new Color(12, 14, 22, 195), BorderSubtle, corner: 10, shadowAlpha: 110);
         _font.DrawCentered(
             _spriteBatch,
             "LMB MOVE/ATTACK  •  WASD MOVE  •  RMB CLEAVE  •  Q SPIN  •  E METEOR  •  C FROST  •  SPC DASH",
             new Vector2(ctrlPill.Center.X, ctrlPill.Center.Y),
-            new Color(184, 192, 212),
-            1.2f,
+            new Color(196, 204, 224),
+            1.45f,
             shadow: false);
     }
 
@@ -977,23 +979,23 @@ public sealed class HudRenderer : IDisposable
     {
         DrawRect(new Rectangle(0, 0, vp.Width, vp.Height), new Color(6, 8, 14, 175));
 
-        int w = 540;
-        int h = 216;
+        int w = 580;
+        int h = 236;
         var box = new Rectangle((vp.Width - w) / 2, (vp.Height - h) / 2, w, h);
 
         _spriteBatch.Draw(_glowTex, new Rectangle(box.X - 40, box.Y - 30, box.Width + 80, box.Height + 60), WithAlpha(accent, 42));
         DrawGlassCard(box, GlassFillDeep, WithAlpha(accent, 195), corner: 16, shadowAlpha: 190);
         DrawRect(new Rectangle(box.X + 24, box.Y + 1, box.Width - 48, 2), WithAlpha(accent, 185));
 
-        _font.DrawCentered(_spriteBatch, title, new Vector2(box.Center.X, box.Y + 46), accent, 3.2f);
+        _font.DrawCentered(_spriteBatch, title, new Vector2(box.Center.X, box.Y + 48), accent, 3.2f);
 
         // Run summary pill row
         var stats = combat.Player.Stats;
-        int pillW = 108;
+        int pillW = 120;
         int pillGap = 12;
         int rowW = pillW * 4 + pillGap * 3;
         int startX = box.Center.X - rowW / 2;
-        int rowY = box.Y + 86;
+        int rowY = box.Y + 90;
 
         string shortZone = combat.CurrentRegion switch
         {
@@ -1004,16 +1006,16 @@ public sealed class HudRenderer : IDisposable
             WorldRegion.RuinedCathedral => "BOSS",
             _ => "WILDS"
         };
-        DrawMiniStatCard(new Rectangle(startX + (pillW + pillGap) * 0, rowY, pillW, 46), "ZONE", shortZone, GoldAccent);
-        DrawMiniStatCard(new Rectangle(startX + (pillW + pillGap) * 1, rowY, pillW, 46), "LEVEL", $"{stats.Level}", TextPrimary);
-        DrawMiniStatCard(new Rectangle(startX + (pillW + pillGap) * 2, rowY, pillW, 46), "SLAIN", $"{stats.Kills}", new Color(238, 118, 118));
-        DrawMiniStatCard(new Rectangle(startX + (pillW + pillGap) * 3, rowY, pillW, 46), "GOLD", $"{stats.Gold}", new Color(246, 206, 98));
+        DrawMiniStatCard(new Rectangle(startX + (pillW + pillGap) * 0, rowY, pillW, 50), "ZONE", shortZone, GoldAccent);
+        DrawMiniStatCard(new Rectangle(startX + (pillW + pillGap) * 1, rowY, pillW, 50), "LEVEL", $"{stats.Level}", TextPrimary);
+        DrawMiniStatCard(new Rectangle(startX + (pillW + pillGap) * 2, rowY, pillW, 50), "SLAIN", $"{stats.Kills}", new Color(238, 118, 118));
+        DrawMiniStatCard(new Rectangle(startX + (pillW + pillGap) * 3, rowY, pillW, 50), "GOLD", $"{stats.Gold}", new Color(246, 206, 98));
 
         // Action prompt pill
-        var promptPill = new Rectangle(box.Center.X - 210, box.Bottom - 54, 420, 34);
+        var promptPill = new Rectangle(box.Center.X - 240, box.Bottom - 58, 480, 40);
         DrawNineSlice(_roundedTex, promptPill, GlassCardFill, 9);
         DrawNineSlice(_roundedBorderTex, promptPill, BorderSubtle, 9);
-        _font.DrawCentered(_spriteBatch, subtitle, new Vector2(promptPill.Center.X, promptPill.Center.Y), TextPrimary, 1.35f, shadow: false);
+        _font.DrawCentered(_spriteBatch, subtitle, new Vector2(promptPill.Center.X, promptPill.Center.Y), TextPrimary, 1.58f, shadow: false);
     }
 
     private void DrawGlassCard(Rectangle rect, Color fill, Color border, int corner = 12, int shadowAlpha = 140)
