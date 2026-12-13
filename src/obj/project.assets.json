@@ -201,19 +201,19 @@
     ]
   },
   "packageFolders": {
-    "/Users/csb/.nuget/packages/": {}
+    "/Users/csb/.gemini/users/user1/.nuget/packages/": {}
   },
   "project": {
-    "version": "0.0.5",
+    "version": "0.0.6",
     "restore": {
       "projectUniqueName": "/Users/csb/Repositories/SCG/SanctumOfAshes/src/SanctumOfAshes.csproj",
       "projectName": "SanctumOfAshes",
       "projectPath": "/Users/csb/Repositories/SCG/SanctumOfAshes/src/SanctumOfAshes.csproj",
-      "packagesPath": "/Users/csb/.nuget/packages/",
+      "packagesPath": "/Users/csb/.gemini/users/user1/.nuget/packages/",
       "outputPath": "/Users/csb/Repositories/SCG/SanctumOfAshes/src/obj/",
       "projectStyle": "PackageReference",
       "configFilePaths": [
-        "/Users/csb/.nuget/NuGet/NuGet.Config"
+        "/Users/csb/.gemini/users/user1/.nuget/NuGet/NuGet.Config"
       ],
       "originalTargetFrameworks": [
         "net11.0"
@@ -579,5 +579,13 @@
         }
       }
     }
-  }
+  },
+  "logs": [
+    {
+      "code": "NU1900",
+      "level": "Warning",
+      "warningLevel": 1,
+      "message": "Error occurred while getting package vulnerability data: Unable to load the service index for source https://api.nuget.org/v3/index.json."
+    }
+  ]
 }

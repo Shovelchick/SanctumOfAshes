@@ -1092,7 +1092,7 @@ public sealed class HudRenderer : IDisposable
         var verPill = new Rectangle(card.Center.X - 148, card.Y + 24, 296, 28);
         DrawNineSlice(_roundedTex, verPill, new Color(242, 198, 108, 28), 8);
         DrawNineSlice(_roundedBorderTex, verPill, new Color(242, 198, 108, 115), 8);
-        _font.DrawCentered(_spriteBatch, "ACTION RPG PROTOTYPE  •  V0.0.5", new Vector2(verPill.Center.X, verPill.Center.Y), GoldAccent, 1.45f, shadow: false);
+        _font.DrawCentered(_spriteBatch, "ACTION RPG PROTOTYPE  •  V0.0.6", new Vector2(verPill.Center.X, verPill.Center.Y), GoldAccent, 1.45f, shadow: false);
 
         // Hero title
         _font.DrawCentered(_spriteBatch, "SANCTUM OF ASHES", new Vector2(card.Center.X, card.Y + 98), Color.White, 4.4f);
