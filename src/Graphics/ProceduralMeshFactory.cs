@@ -529,6 +529,391 @@ public static class ProceduralMeshFactory
         return new MeshData(device, [.. verts], [.. indices]);
     }
 
+    /// <summary>
+    /// Sculpted medieval Gothic knight armet/sallet helmet facing +Z:
+    /// pointed angular visor prow, recessed eye-slit channel, overhanging brow,
+    /// central crown keel, tapered bevor chin, and flared back neck-guard.
+    /// </summary>
+    public static MeshData CreateKnightHelm(GraphicsDevice device, int slices = 24, int stacks = 18)
+    {
+        return BuildSculptedHeadMesh(device, slices, stacks, static (nx, ny, nz) =>
+        {
+            float absX = MathF.Abs(nx);
+            float x = nx * 0.205f;
+            float y = ny * 0.265f;
+            float z = nz * 0.225f;
+
+            // Taper lower jaw/bevor inward toward chin while keeping front chin sharp
+            if (ny < 0f)
+            {
+                float jawT = Math.Clamp(-ny, 0f, 1f);
+                x *= MathHelper.Lerp(1f, 0.72f, jawT * 0.85f);
+                if (nz > 0f)
+                {
+                    z += nz * jawT * 0.045f * (1f - absX * 0.6f);
+                }
+            }
+
+            // Pointed Gothic visor prow along +Z centerline
+            if (nz > 0.12f)
+            {
+                float front = (nz - 0.12f) / 0.88f;
+                float centerRidge = MathF.Pow(MathF.Max(0f, 1f - absX * 1.45f), 1.4f);
+                float visorBand = MathF.Exp(-MathF.Pow((ny + 0.12f) / 0.44f, 2f));
+                z += front * centerRidge * visorBand * 0.085f;
+
+                // Recessed horizontal eye-slit channel
+                float slitBand = MathF.Exp(-MathF.Pow((ny - 0.09f) / 0.11f, 2f));
+                float slitWidth = MathF.Max(0f, 1f - MathF.Pow(absX / 0.72f, 2f));
+                z -= front * slitBand * slitWidth * 0.036f;
+
+                // Overhanging armored brow ridge above visor
+                float browBand = MathF.Exp(-MathF.Pow((ny - 0.27f) / 0.11f, 2f));
+                z += front * browBand * 0.032f;
+            }
+
+            // Subtle central crown keel ridge along top of helm
+            if (ny > 0.25f)
+            {
+                float keel = MathF.Exp(-MathF.Pow(absX / 0.22f, 2f)) * ((ny - 0.25f) / 0.75f);
+                y += keel * 0.032f;
+                z += nz * keel * 0.018f;
+            }
+
+            // Flared Gothic sallet neck-guard at back-bottom (-Z)
+            if (nz < -0.10f && ny < -0.15f)
+            {
+                float back = Math.Clamp((-nz - 0.10f) / 0.90f, 0f, 1f);
+                float low = Math.Clamp((-ny - 0.15f) / 0.85f, 0f, 1f);
+                z -= back * low * 0.075f;
+                x *= 1f + back * low * 0.16f;
+                y -= back * low * 0.03f;
+            }
+
+            return new Vector3(x, y, z);
+        });
+    }
+
+    /// <summary>
+    /// Anatomical 3D humanoid skull facing +Z:
+    /// elongated cranium, pinched temples, overhanging brow ridge, deeply recessed eye sockets,
+    /// flared zygomatic cheekbones, hollowed cheeks, nasal bridge/cavity, and tapered mandible.
+    /// </summary>
+    public static MeshData CreateSculptedSkull(GraphicsDevice device, int slices = 26, int stacks = 20)
+    {
+        return BuildSculptedHeadMesh(device, slices, stacks, static (nx, ny, nz) =>
+        {
+            float absX = MathF.Abs(nx);
+            float x = nx * 0.185f;
+            float y = ny * 0.235f;
+            float z = nz * 0.215f;
+
+            // Fuller occipital cranium at upper back (-Z)
+            if (nz < 0f && ny > -0.15f)
+            {
+                float back = -nz;
+                float upper = Math.Clamp((ny + 0.15f) / 1.15f, 0f, 1f);
+                z -= back * upper * 0.035f;
+            }
+
+            // Pinched temples on sides of forehead
+            if (absX > 0.55f && ny > 0.05f && ny < 0.65f && nz > -0.15f)
+            {
+                float temple = MathF.Exp(-MathF.Pow((ny - 0.30f) / 0.22f, 2f)) * ((absX - 0.55f) / 0.45f);
+                x -= MathF.Sign(nx) * temple * 0.018f;
+            }
+
+            // Dramatic skull-base cutaway at back-bottom & narrow tapered jaw/mandible in front
+            if (ny < 0f)
+            {
+                float low = -ny;
+                if (nz < 0.10f)
+                {
+                    // Base of cranium curves up sharply behind jaw
+                    float back = Math.Clamp((0.10f - nz) / 1.10f, 0f, 1f);
+                    y += back * low * 0.075f;
+                    z += back * low * 0.055f;
+                    x *= MathHelper.Lerp(1f, 0.55f, back * low);
+                }
+                else
+                {
+                    // Narrow mandible & protruding chin
+                    float front = Math.Clamp((nz - 0.10f) / 0.90f, 0f, 1f);
+                    x *= MathHelper.Lerp(1f, 0.60f, MathF.Pow(low, 0.85f));
+                    z += front * low * 0.055f * (1f - absX * 0.45f);
+                    y -= front * low * 0.035f;
+                }
+            }
+
+            // Facial sculpting on front hemisphere (+Z)
+            if (nz > 0.15f)
+            {
+                float front = (nz - 0.15f) / 0.85f;
+
+                // Prominent brow ridge
+                float brow = MathF.Exp(-MathF.Pow((ny - 0.24f) / 0.11f, 2f)) * MathF.Max(0f, 1f - MathF.Pow(absX / 0.82f, 2f));
+                z += front * brow * 0.034f;
+
+                // Deeply recessed left & right eye sockets
+                float dxEye = absX - 0.35f;
+                float dyEye = ny - 0.04f;
+                float eyeSocket = MathF.Exp(-(dxEye * dxEye / 0.032f + dyEye * dyEye / 0.022f));
+                z -= front * eyeSocket * 0.072f;
+
+                // Prominent zygomatic cheekbones below outer eyes
+                float dxCheek = absX - 0.64f;
+                float dyCheek = ny + 0.11f;
+                float cheekBone = MathF.Exp(-(dxCheek * dxCheek / 0.045f + dyCheek * dyCheek / 0.025f));
+                x += MathF.Sign(nx) * front * cheekBone * 0.032f;
+                z += front * cheekBone * 0.028f;
+
+                // Hollowed cheeks beneath cheekbones
+                float dxHollow = absX - 0.50f;
+                float dyHollow = ny + 0.34f;
+                float hollow = MathF.Exp(-(dxHollow * dxHollow / 0.045f + dyHollow * dyHollow / 0.035f));
+                x -= MathF.Sign(nx) * front * hollow * 0.028f;
+                z -= front * hollow * 0.022f;
+
+                // Nasal bridge and dark recessed piriform nasal cavity
+                float noseBridge = MathF.Exp(-(absX * absX / 0.015f + MathF.Pow(ny - 0.05f, 2f) / 0.018f));
+                z += front * noseBridge * 0.026f;
+
+                float noseCavity = MathF.Exp(-(absX * absX / 0.016f + MathF.Pow(ny + 0.14f, 2f) / 0.016f));
+                z -= front * noseCavity * 0.038f;
+            }
+
+            return new Vector3(x, y, z);
+        });
+    }
+
+    /// <summary>
+    /// Sculpted medieval pointed cultist hood/cowl facing +Z:
+    /// flared draped collar, peaked overhanging Gothic front arch, deeply recessed shadowed face opening,
+    /// soft cloth folds, and a sweeping pointed back tail.
+    /// </summary>
+    public static MeshData CreateCultistHood(GraphicsDevice device, int slices = 24, int stacks = 18)
+    {
+        return BuildSculptedHeadMesh(device, slices, stacks, static (nx, ny, nz) =>
+        {
+            float absX = MathF.Abs(nx);
+            float x = nx * 0.225f;
+            float y = ny * 0.255f;
+            float z = nz * 0.245f;
+
+            // Flared collar draping over shoulders at bottom
+            if (ny < -0.30f)
+            {
+                float collar = Math.Clamp((-ny - 0.30f) / 0.70f, 0f, 1f);
+                float angle = MathF.Atan2(nz, nx);
+                float fold = MathF.Sin(angle * 6f) * 0.014f * collar;
+                x *= 1f + collar * 0.42f;
+                z *= 1f + collar * 0.35f;
+                x += nx * fold;
+                z += nz * fold;
+            }
+
+            // Pointed overhanging Gothic cowl peak above the brow (+Z, +Y)
+            if (nz > 0.10f)
+            {
+                float front = (nz - 0.10f) / 0.90f;
+                float archPeak = MathF.Exp(-MathF.Pow(absX / 0.45f, 2f)) * MathF.Exp(-MathF.Pow((ny - 0.42f) / 0.28f, 2f));
+                z += front * archPeak * 0.105f;
+                y += front * archPeak * 0.055f;
+
+                // Deeply recessed shadowed face opening inside the cowl
+                float faceOpen = MathF.Exp(-(absX * absX / 0.24f + MathF.Pow(ny + 0.06f, 2f) / 0.18f));
+                z -= front * faceOpen * 0.105f;
+            }
+
+            // Sweeping pointed medieval hood tail extending backward (-Z)
+            if (nz < 0.05f && ny > -0.25f)
+            {
+                float back = Math.Clamp((0.05f - nz) / 1.05f, 0f, 1f);
+                float tailHeight = MathF.Exp(-MathF.Pow((ny - 0.36f) / 0.46f, 2f));
+                float taper = MathF.Pow(back, 1.35f) * tailHeight;
+                z -= taper * 0.27f;
+                y += taper * 0.07f;
+                x *= MathHelper.Lerp(1f, 0.38f, taper * 0.85f);
+            }
+
+            // Subtle vertical cloth drapery creases on hood sides
+            float sideCrease = MathF.Sin(ny * 9f + absX * 5f) * 0.009f * (1f - MathF.Abs(ny));
+            x += MathF.Sign(nx) * sideCrease;
+
+            return new Vector3(x, y, z);
+        });
+    }
+
+    /// <summary>
+    /// Sculpted feral demon head facing +Z (for the Abyssal Brute):
+    /// heavy sloped cranium with sagittal bone crest, thick V-shaped overhanging brows,
+    /// recessed molten eye sockets, flared cheekbones, and a brutal jutting underbite jaw.
+    /// </summary>
+    public static MeshData CreateDemonHead(GraphicsDevice device, int slices = 24, int stacks = 18)
+    {
+        return BuildSculptedHeadMesh(device, slices, stacks, static (nx, ny, nz) =>
+        {
+            float absX = MathF.Abs(nx);
+            float x = nx * 0.245f;
+            float y = ny * 0.245f;
+            float z = nz * 0.255f;
+
+            // Narrower, sloped armored crown with central sagittal bone ridge
+            if (ny > 0.20f)
+            {
+                float top = (ny - 0.20f) / 0.80f;
+                x *= MathHelper.Lerp(1f, 0.72f, top);
+                float crest = MathF.Exp(-MathF.Pow(absX / 0.24f, 2f)) * top;
+                y += crest * 0.048f;
+            }
+
+            // Thick hunched bull-neck merging at back-bottom (-Z)
+            if (nz < -0.10f && ny < 0.15f)
+            {
+                float back = Math.Clamp((-nz - 0.10f) / 0.90f, 0f, 1f);
+                float low = Math.Clamp((0.15f - ny) / 1.15f, 0f, 1f);
+                z -= back * low * 0.08f;
+                x *= 1f + back * low * 0.18f;
+            }
+
+            // Heavy front facial anatomy: V-brow, recessed eyes, flared jaw, jutting snout/underbite
+            if (nz > 0.10f)
+            {
+                float front = (nz - 0.10f) / 0.90f;
+
+                // Angry V-shaped overhanging brow (dips toward center nose)
+                float browY = 0.20f + absX * 0.14f;
+                float brow = MathF.Exp(-MathF.Pow((ny - browY) / 0.11f, 2f)) * MathF.Max(0f, 1f - MathF.Pow(absX / 0.85f, 2f));
+                z += front * brow * 0.062f;
+                y += front * brow * 0.015f;
+
+                // Deeply recessed feral eye sockets
+                float dxEye = absX - 0.36f;
+                float dyEye = ny - 0.04f;
+                float eyeSocket = MathF.Exp(-(dxEye * dxEye / 0.036f + dyEye * dyEye / 0.022f));
+                z -= front * eyeSocket * 0.060f;
+
+                // Brutal jutting snout & heavy underbite mandible
+                if (ny < 0.02f)
+                {
+                    float jawT = Math.Clamp((0.02f - ny) / 1.02f, 0f, 1f);
+                    float snout = MathF.Exp(-MathF.Pow((ny + 0.34f) / 0.34f, 2f)) * MathF.Max(0f, 1f - absX * 0.65f);
+                    z += front * snout * 0.105f;
+                    y -= front * jawT * 0.035f;
+                }
+
+                // Wide angular jaw hinges / cheekbones
+                float jawFlare = MathF.Exp(-(MathF.Pow(absX - 0.68f, 2f) / 0.055f + MathF.Pow(ny + 0.24f, 2f) / 0.055f));
+                x += MathF.Sign(nx) * front * jawFlare * 0.042f;
+            }
+
+            return new Vector3(x, y, z);
+        });
+    }
+
+    private static MeshData BuildSculptedHeadMesh(
+        GraphicsDevice device,
+        int slices,
+        int stacks,
+        Func<float, float, float, Vector3> sculptPoint)
+    {
+        int stride = slices + 1;
+        int vertCount = (stacks + 1) * stride;
+        var positions = new Vector3[vertCount];
+        var uvs = new Vector2[vertCount];
+        var normals = new Vector3[vertCount];
+
+        for (int r = 0; r <= stacks; r++)
+        {
+            float v = r / (float)stacks;
+            // r = 0 is bottom (phi = Pi, ny = -1), r = stacks is top (phi = 0, ny = +1)
+            float phi = (1f - v) * MathHelper.Pi;
+            float ny = MathF.Cos(phi);
+            float sinPhi = MathF.Sin(phi);
+
+            for (int s = 0; s <= slices; s++)
+            {
+                float u = s / (float)slices;
+                float angle = u * MathHelper.TwoPi;
+                float nx = MathF.Cos(angle) * sinPhi;
+                float nz = MathF.Sin(angle) * sinPhi;
+
+                int idx = r * stride + s;
+                positions[idx] = sculptPoint(nx, ny, nz);
+                uvs[idx] = new Vector2(u * 2f, 1f - v);
+            }
+        }
+
+        var indices = new List<int>(stacks * slices * 6);
+        for (int r = 0; r < stacks; r++)
+        {
+            for (int s = 0; s < slices; s++)
+            {
+                int a = r * stride + s;
+                int b = a + stride;
+                int c = b + 1;
+                int d = a + 1;
+
+                // Clockwise front-facing winding (matches BuildLoftedMesh & CreateCylinder)
+                AddTriangleWithNormal(a, d, c);
+                AddTriangleWithNormal(a, c, b);
+            }
+        }
+
+        void AddTriangleWithNormal(int i0, int i1, int i2)
+        {
+            indices.Add(i0);
+            indices.Add(i1);
+            indices.Add(i2);
+
+            // Outward area-weighted normal for clockwise front-facing triangles in right-handed space
+            Vector3 faceNormal = Vector3.Cross(positions[i2] - positions[i0], positions[i1] - positions[i0]);
+            if (faceNormal.LengthSquared() > 1e-10f)
+            {
+                normals[i0] += faceNormal;
+                normals[i1] += faceNormal;
+                normals[i2] += faceNormal;
+            }
+        }
+
+        // Weld seam normals (s = 0 and s = slices) so lighting wraps smoothly with no crease
+        for (int r = 0; r <= stacks; r++)
+        {
+            int first = r * stride;
+            int last = first + slices;
+            Vector3 avg = normals[first] + normals[last];
+            normals[first] = avg;
+            normals[last] = avg;
+        }
+
+        // Average pole normals across the ring
+        Vector3 bottomSum = Vector3.Zero;
+        Vector3 topSum = Vector3.Zero;
+        int topStart = stacks * stride;
+        for (int s = 0; s <= slices; s++)
+        {
+            bottomSum += normals[s];
+            topSum += normals[topStart + s];
+        }
+        Vector3 bottomNorm = bottomSum.LengthSquared() > 1e-8f ? Vector3.Normalize(bottomSum) : Vector3.Down;
+        Vector3 topNorm = topSum.LengthSquared() > 1e-8f ? Vector3.Normalize(topSum) : Vector3.Up;
+
+        var verts = new VertexPositionNormalTexture[vertCount];
+        for (int i = 0; i < vertCount; i++)
+        {
+            Vector3 n = i < stride
+                ? bottomNorm
+                : i >= topStart
+                    ? topNorm
+                    : normals[i].LengthSquared() > 1e-8f
+                        ? Vector3.Normalize(normals[i])
+                        : Vector3.Up;
+            verts[i] = new VertexPositionNormalTexture(positions[i], n, uvs[i]);
+        }
+
+        return new MeshData(device, verts, [.. indices]);
+    }
+
     private static MeshData BuildLoftedMesh(
         GraphicsDevice device,
         (float y, float rx, float rz)[] profile,

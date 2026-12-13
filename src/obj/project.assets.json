@@ -204,7 +204,7 @@
     "/Users/csb/.gemini/users/user1/.nuget/packages/": {}
   },
   "project": {
-    "version": "1.0.0",
+    "version": "0.0.2",
     "restore": {
       "projectUniqueName": "/Users/csb/Repositories/SCG/SanctumOfAshes/src/SanctumOfAshes.csproj",
       "projectName": "SanctumOfAshes",

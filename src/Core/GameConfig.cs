@@ -56,6 +56,6 @@ public static class GameConfig
     public const float PotionCooldown = 1.0f;
 
     // Atmospheric palette
-    public static readonly Color FogColor = new(14, 15, 24);
-    public static readonly Color AmbientLightColor = new(56, 58, 82);
+    public static readonly Color FogColor = new(24, 26, 38);
+    public static readonly Color AmbientLightColor = new(102, 104, 128);
 }
