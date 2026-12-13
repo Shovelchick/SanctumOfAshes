@@ -7,8 +7,9 @@ using SanctumOfAshes.World;
 namespace SanctumOfAshes.Gameplay;
 
 /// <summary>
-/// Authoritative ARPG simulation: Diablo/PoE movement, skills, telegraphed combat,
-/// enemy AI, escalating dungeon waves, loot drops, and 3D combat VFX.
+/// Authoritative open-world ARPG simulation: Diablo/PoE movement, skills, telegraphed combat,
+/// town safe zone with interactive NPCs, Town Portal (T), regional monster camps with aggro/leashing,
+/// boss sanctum encounter, loot drops, and 3D combat VFX.
 /// </summary>
 public sealed class CombatSystem
 {
@@ -32,15 +33,19 @@ public sealed class CombatSystem
 
     public EnemyEntity? HoveredEnemy { get; private set; }
     public LootDropEntity? HoveredLoot { get; private set; }
+    public TownNpc? HoveredNpc { get; private set; }
     public EnemyEntity? ActiveBoss { get; private set; }
 
+    public WorldRegion CurrentRegion { get; private set; } = WorldRegion.Ashehaven;
+    public bool IsPlayerInTown => CurrentRegion == WorldRegion.Ashehaven;
+    public bool BossDefeated { get; private set; }
     public int CurrentWave { get; private set; } = 1;
     public float WaveBannerTimer { get; private set; }
     public string WaveBannerText { get; private set; } = string.Empty;
     public float LevelUpBannerTimer { get; private set; }
     public bool ShowLootLabels { get; private set; }
 
-    private float _waveClearDelay;
+    private TownNpc? _npcTarget;
     private float _ambientParticleTimer;
 
     public CombatSystem(ArenaMap map, AudioSynth audio)
@@ -66,16 +71,17 @@ public sealed class CombatSystem
 
         Player.Stats.Level = 1;
         Player.Stats.Experience = 0;
-        Player.Stats.Gold = 0;
+        Player.Stats.Gold = 60;
         Player.Stats.Kills = 0;
         Player.Stats.Weapon = new LootItem("SANCTUM IRON BLADE", EquipSlot.Weapon, ItemRarity.Common, 6, 0, 0, 0.02f, 0f, 30);
         Player.Stats.Armor = new LootItem("WARDEN MAIL", EquipSlot.Armor, ItemRarity.Common, 0, 5, 20, 0f, 0f, 25);
         Player.Stats.Amulet = null;
         Player.Backpack.Clear();
 
-        Player.Position = new Vector3(0f, _map.GetGroundHeight(0f, 0f), 0f);
+        // Spawn in the center of Ashehaven town square facing north toward the North Gate
+        Player.Position = new Vector3(0f, _map.GetGroundHeight(0f, 2.5f), 2.5f);
         Player.Velocity = Vector3.Zero;
-        Player.FacingYaw = MathHelper.PiOver4;
+        Player.FacingYaw = MathHelper.Pi;
         Player.Health = Player.Stats.MaxHealth;
         Player.Mana = Player.Stats.MaxMana;
         Player.DashCharges = GameConfig.MaxDashCharges;
@@ -89,12 +95,23 @@ public sealed class CombatSystem
         Player.MoveDestination = null;
         Player.AttackTarget = null;
         Player.LootTarget = null;
+        _npcTarget = null;
         Player.IsWhirlwinding = false;
         Player.HitFlashTimer = 0f;
+        Player.HitRecoilTimer = 0f;
+        Player.MoveBlend = 0f;
+        Player.CastAnimTimer = 0f;
+        Player.IsCleaveSwing = false;
 
         CurrentWave = 1;
+        CurrentRegion = WorldRegion.Ashehaven;
+        BossDefeated = false;
         ActiveBoss = null;
-        SpawnWave(CurrentWave);
+
+        PopulateWorldEncounters();
+
+        WaveBannerText = "ASHEHAVEN  •  SAFE HAVEN";
+        WaveBannerTimer = 3.2f;
     }
 
     public bool Update(float dt, InputState input, IsometricCamera camera, bool uiConsumedMouse)
@@ -107,20 +124,54 @@ public sealed class CombatSystem
         UpdateAmbientParticles(dt);
         UpdateHoverTargets(input, uiConsumedMouse);
         UpdatePlayer(dt, input, camera, uiConsumedMouse);
+        UpdateRegionState(dt);
         UpdateEnemies(dt, camera);
         UpdateProjectiles(dt, camera);
         UpdateTelegraphsAndMeteors(dt, camera);
         UpdateLootAndGlobes(dt);
         UpdateVisualEffects(dt);
-        UpdateWaveProgression(dt);
 
         return Player.Health > 0f;
+    }
+
+    private void UpdateRegionState(float dt)
+    {
+        var region = _map.GetRegionAt(Player.Position);
+        if (region != CurrentRegion)
+        {
+            CurrentRegion = region;
+            WaveBannerText = region switch
+            {
+                WorldRegion.Ashehaven => "ASHEHAVEN  •  SAFE HAVEN",
+                WorldRegion.AshenMoors => "THE ASHEN MOORS",
+                WorldRegion.WhisperingWoods => "WHISPERING WOODS",
+                WorldRegion.SunkenGraveyard => "SUNKEN GRAVEYARD",
+                WorldRegion.RuinedCathedral => "RUINED CATHEDRAL  •  BOSS SANCTUM",
+                _ => ArenaMap.GetRegionDisplayName(region)
+            };
+            WaveBannerTimer = 3.0f;
+        }
+
+        // Safe-town passive hearth regeneration & waypoint flask refill
+        if (CurrentRegion == WorldRegion.Ashehaven)
+        {
+            Player.Health = MathF.Min(Player.Stats.MaxHealth, Player.Health + Player.Stats.MaxHealth * 0.24f * dt);
+            Player.Mana = MathF.Min(Player.Stats.MaxMana, Player.Mana + Player.Stats.MaxMana * 0.35f * dt);
+
+            if (DistanceXZ(Player.Position, Vector3.Zero) <= GameConfig.WaypointRadius && Player.PotionCharges < GameConfig.MaxPotionCharges)
+            {
+                Player.PotionCharges = GameConfig.MaxPotionCharges;
+                SpawnBurst(Player.Position + Vector3.Up * 0.8f, new Color(110, 235, 255), 14, 4.5f, 0.45f, additive: true);
+                AddFloatingText(Player.Position + Vector3.Up * 2.2f, "FLASKS REFILLED", new Color(120, 238, 255), 1.6f);
+            }
+        }
     }
 
     private void UpdateHoverTargets(InputState input, bool uiConsumedMouse)
     {
         HoveredEnemy = null;
         HoveredLoot = null;
+        HoveredNpc = null;
 
         if (uiConsumedMouse || !input.HasMouseWorldPoint)
         {
@@ -128,6 +179,22 @@ public sealed class CombatSystem
         }
 
         Vector3 cursor = input.MouseWorldPoint;
+
+        // Prioritize Town NPCs when hovering in town
+        float bestNpcDist = 1.9f;
+        foreach (var npc in _map.Npcs)
+        {
+            float d = DistanceXZ(cursor, npc.Position);
+            if (d < bestNpcDist)
+            {
+                bestNpcDist = d;
+                HoveredNpc = npc;
+            }
+        }
+        if (HoveredNpc is not null)
+        {
+            return;
+        }
 
         float bestEnemyDist = 2.15f;
         foreach (var enemy in Enemies)
@@ -166,7 +233,9 @@ public sealed class CombatSystem
         p.FrostNovaCooldown = MathF.Max(0f, p.FrostNovaCooldown - dt);
         p.PotionCooldownTimer = MathF.Max(0f, p.PotionCooldownTimer - dt);
         p.SwingTimer = MathF.Max(0f, p.SwingTimer - dt);
+        p.CastAnimTimer = MathF.Max(0f, p.CastAnimTimer - dt);
         p.HitFlashTimer = MathF.Max(0f, p.HitFlashTimer - dt);
+        p.HitRecoilTimer = MathF.Max(0f, p.HitRecoilTimer - dt);
         p.InvulnTimer = MathF.Max(0f, p.InvulnTimer - dt);
 
         if (p.DashCharges < GameConfig.MaxDashCharges)
@@ -185,6 +254,30 @@ public sealed class CombatSystem
             p.Mana = MathF.Min(p.Stats.MaxMana, p.Mana + p.Stats.ManaRegenPerSecond * dt);
         }
 
+        // Town Portal (T) — return instantly to Ashehaven Waypoint
+        if (input.IsKeyPressed(Keys.T))
+        {
+            if (CurrentRegion == WorldRegion.Ashehaven)
+            {
+                AddFloatingText(p.Position + Vector3.Up * 2.1f, "ALREADY IN ASHEHAVEN", new Color(150, 215, 255), 1.5f);
+            }
+            else
+            {
+                SpawnBurst(p.Position + Vector3.Up * 0.9f, new Color(110, 225, 255), 28, 7.5f, 0.55f, additive: true);
+                p.Position = new Vector3(0f, _map.GetGroundHeight(0f, 2.5f), 2.5f);
+                p.MoveDestination = null;
+                p.AttackTarget = null;
+                p.LootTarget = null;
+                _npcTarget = null;
+                p.IsWhirlwinding = false;
+                camera.SnapTo(p.Position);
+                _audio.Play("cast", 0.65f, 0.25f);
+                SpawnBurst(p.Position + Vector3.Up * 0.9f, new Color(110, 225, 255), 32, 8.2f, 0.65f, additive: true);
+                AddFloatingText(p.Position + Vector3.Up * 2.2f, "TOWN PORTAL", new Color(110, 232, 255), 2.0f);
+                return;
+            }
+        }
+
         // Health Potion (R or F)
         if ((input.IsKeyPressed(Keys.R) || input.IsKeyPressed(Keys.F)) && p.PotionCharges > 0 && p.PotionCooldownTimer <= 0f && p.Health < p.Stats.MaxHealth)
         {
@@ -201,6 +294,7 @@ public sealed class CombatSystem
             p.InvulnTimer = GameConfig.DashDuration + 0.08f;
             p.FacingYaw = MathF.Atan2(dir.X, dir.Z);
             p.MoveDestination = null;
+            _npcTarget = null;
             _audio.Play("dash", 0.55f);
             SpawnBurst(p.Position + Vector3.Up * 0.7f, new Color(170, 210, 255), 14, 5.5f, 0.32f, additive: true);
         }
@@ -209,6 +303,8 @@ public sealed class CombatSystem
         if (p.DashTimer > 0f)
         {
             p.DashTimer -= dt;
+            p.MoveBlend = MathHelper.Lerp(p.MoveBlend, 1f, 1f - MathF.Exp(-18f * dt));
+            p.WalkCycle += dt * 16f;
             p.Position += p.DashDirection * GameConfig.DashSpeed * dt;
             p.Position = _map.ResolveWorldCollision(p.Position, GameConfig.PlayerRadius);
             SpawnBurst(p.Position + Vector3.Up * 0.5f, new Color(120, 170, 240), 2, 2.2f, 0.22f, additive: true);
@@ -274,13 +370,12 @@ public sealed class CombatSystem
             }
         }
 
-        // Movement: WASD takes immediate priority; otherwise Diablo click-to-move / click-to-attack
+        // Movement: WASD takes immediate priority; otherwise Diablo click-to-move / click-to-attack / click-NPC
         Vector2 wasd = input.GetMovementAxis();
         Vector3 moveVec = Vector3.Zero;
 
         if (wasd.LengthSquared() > 0.01f)
         {
-            // Map WASD to isometric camera screen directions
             Vector3 worldDir = camera.RightFlat * wasd.X - camera.ForwardFlat * wasd.Y;
             if (worldDir.LengthSquared() > 0.001f)
             {
@@ -290,27 +385,38 @@ public sealed class CombatSystem
             p.MoveDestination = null;
             p.AttackTarget = null;
             p.LootTarget = null;
+            _npcTarget = null;
         }
 
-        // Left-click interactions (move, attack hovered enemy, or pick up hovered loot)
+        // Left-click interactions (NPC, loot, enemy, or move)
         if (!uiConsumedMouse && input.IsLeftMouseDown && input.HasMouseWorldPoint)
         {
-            if (input.IsLeftMousePressed && HoveredLoot is not null)
+            if (input.IsLeftMousePressed && HoveredNpc is TownNpc npc)
+            {
+                _npcTarget = npc;
+                p.LootTarget = null;
+                p.AttackTarget = null;
+                p.MoveDestination = npc.Position;
+            }
+            else if (input.IsLeftMousePressed && HoveredLoot is not null)
             {
                 p.LootTarget = HoveredLoot;
                 p.AttackTarget = null;
+                _npcTarget = null;
                 p.MoveDestination = HoveredLoot.Position;
             }
             else if (HoveredEnemy is not null && !HoveredEnemy.IsDead)
             {
                 p.AttackTarget = HoveredEnemy;
                 p.LootTarget = null;
+                _npcTarget = null;
                 p.MoveDestination = null;
             }
             else if (wasd.LengthSquared() < 0.01f)
             {
                 p.AttackTarget = null;
                 p.LootTarget = null;
+                _npcTarget = null;
                 p.MoveDestination = input.MouseWorldPoint;
 
                 if (input.IsLeftMousePressed)
@@ -373,19 +479,33 @@ public sealed class CombatSystem
             }
         }
 
-        // Apply movement
+        // Apply movement with smooth locomotion blending
         float speedMult = p.IsWhirlwinding ? 0.72f : 1f;
         p.Velocity = moveVec * (p.Stats.MoveSpeed * speedMult);
-        if (p.Velocity.LengthSquared() > 0.01f)
+        bool isMoving = p.Velocity.LengthSquared() > 0.01f;
+        float blendRate = isMoving ? 14f : 11f;
+        p.MoveBlend = MathHelper.Lerp(p.MoveBlend, isMoving ? 1f : 0f, 1f - MathF.Exp(-blendRate * dt));
+        if (isMoving)
         {
             p.Position += p.Velocity * dt;
             p.Position = _map.ResolveWorldCollision(p.Position, GameConfig.PlayerRadius);
-            p.WalkCycle += dt * 11.5f;
+            p.WalkCycle += dt * (10.8f * speedMult);
 
             if (!p.IsWhirlwinding)
             {
                 float targetYaw = MathF.Atan2(moveVec.X, moveVec.Z);
                 p.FacingYaw = LerpAngle(p.FacingYaw, targetYaw, 1f - MathF.Exp(-16f * dt));
+            }
+        }
+
+        // Trigger Town NPC interaction when close
+        if (_npcTarget is TownNpc targetNpc)
+        {
+            if (DistanceXZ(p.Position, targetNpc.Position) <= GameConfig.NpcInteractRange)
+            {
+                InteractWithNpc(targetNpc);
+                _npcTarget = null;
+                p.MoveDestination = null;
             }
         }
 
@@ -405,10 +525,66 @@ public sealed class CombatSystem
         }
     }
 
+    private void InteractWithNpc(TownNpc npc)
+    {
+        switch (npc.Kind)
+        {
+            case TownNpcKind.Healer:
+                Player.Health = Player.Stats.MaxHealth;
+                Player.Mana = Player.Stats.MaxMana;
+                Player.PotionCharges = GameConfig.MaxPotionCharges;
+                _audio.Play("levelup", 0.55f);
+                SpawnBurst(Player.Position + Vector3.Up * 1.1f, new Color(110, 245, 200), 28, 6.2f, 0.65f, additive: true);
+                AddFloatingText(Player.Position + Vector3.Up * 2.3f, "FULLY RESTORED", new Color(110, 248, 205), 2.0f);
+                break;
+
+            case TownNpcKind.Blacksmith:
+                if (Player.Stats.Gold < GameConfig.BlacksmithForgeCost)
+                {
+                    int needed = GameConfig.BlacksmithForgeCost - Player.Stats.Gold;
+                    _audio.Play("hurt", 0.3f, 0.25f);
+                    AddFloatingText(npc.Position + Vector3.Up * 2.3f, $"NEED {needed} MORE GOLD", new Color(255, 175, 82), 1.7f);
+                    return;
+                }
+
+                Player.Stats.Gold -= GameConfig.BlacksmithForgeCost;
+                double roll = _rng.NextDouble();
+                ItemRarity rarity = roll < 0.14 ? ItemRarity.Legendary : roll < 0.52 ? ItemRarity.Rare : ItemRarity.Magic;
+                int forgePowerLevel = Math.Max(1, Player.Stats.Level + 1);
+                DropLootItem(npc.Position + new Vector3(1.8f, 0f, 1.4f), rarity, forgePowerLevel);
+                SpawnBurst(npc.Position + Vector3.Up * 1.1f, new Color(255, 165, 62), 26, 6.8f, 0.52f, additive: true);
+                AddFloatingText(npc.Position + Vector3.Up * 2.4f, "FORGED!", new Color(255, 202, 92), 2.1f);
+                break;
+
+            case TownNpcKind.Elder:
+                _audio.Play("loot", 0.4f);
+                int aliveCount = 0;
+                foreach (var e in Enemies)
+                {
+                    if (!e.IsDead) aliveCount++;
+                }
+
+                if (BossDefeated)
+                {
+                    WaveBannerText = aliveCount > 0
+                        ? $"MALAKOR FALLEN  •  {aliveCount} FOES REMAIN IN THE WILDS"
+                        : "THE OUTER WILDS ARE CLEARED  •  PEACE RETURNS TO ASHEHAVEN";
+                }
+                else
+                {
+                    WaveBannerText = "ROAD NORTH: CATHEDRAL  •  EAST: WOODS  •  WEST: GRAVEYARD";
+                }
+                WaveBannerTimer = 4.0f;
+                break;
+        }
+    }
+
     private void PerformBasicAttack(EnemyEntity target, IsometricCamera camera)
     {
         var p = Player;
         p.BasicCooldown = GameConfig.BasicAttackCooldown;
+        p.IsCleaveSwing = false;
+        p.SwingDuration = 0.30f;
         p.SwingTimer = p.SwingDuration;
         p.SwingCombo = (p.SwingCombo + 1) % 2;
 
@@ -423,7 +599,6 @@ public sealed class CombatSystem
             Color = GetWeaponGlowColor()
         });
 
-        // Hit primary target plus any close enemy in the front arc
         Vector3 forward = new(MathF.Sin(p.FacingYaw), 0f, MathF.Cos(p.FacingYaw));
         foreach (var enemy in Enemies)
         {
@@ -446,7 +621,9 @@ public sealed class CombatSystem
         var p = Player;
         p.Mana -= GameConfig.CleaveManaCost;
         p.CleaveCooldown = GameConfig.CleaveCooldown;
-        p.SwingTimer = 0.34f;
+        p.IsCleaveSwing = true;
+        p.SwingDuration = 0.40f;
+        p.SwingTimer = p.SwingDuration;
 
         Vector3 aimDir = GetAimDirection(input, camera);
         p.FacingYaw = MathF.Atan2(aimDir.X, aimDir.Z);
@@ -512,6 +689,8 @@ public sealed class CombatSystem
         var p = Player;
         p.Mana -= GameConfig.MeteorManaCost;
         p.MeteorCooldown = GameConfig.MeteorCooldown;
+        p.CastAnimDuration = 0.38f;
+        p.CastAnimTimer = p.CastAnimDuration;
 
         Vector3 target = input.HasMouseWorldPoint
             ? input.MouseWorldPoint
@@ -555,6 +734,8 @@ public sealed class CombatSystem
         var p = Player;
         p.Mana -= GameConfig.FrostNovaManaCost;
         p.FrostNovaCooldown = GameConfig.FrostNovaCooldown;
+        p.CastAnimDuration = 0.40f;
+        p.CastAnimTimer = p.CastAnimDuration;
 
         _audio.Play("frost", 0.65f);
         camera.AddShake(0.32f, 0.22f);
@@ -601,6 +782,10 @@ public sealed class CombatSystem
 
         enemy.Health -= dmg;
         enemy.HitFlashTimer = 0.14f;
+        enemy.HitRecoilTimer = enemy.Kind is EnemyKind.AbyssalBrute or EnemyKind.CryptWardenBoss ? 0.16f : 0.24f;
+
+        // Alert this enemy and nearby packmates
+        AlertPack(enemy);
 
         Vector3 pushDir = enemy.Position - Player.Position;
         pushDir.Y = 0f;
@@ -631,10 +816,24 @@ public sealed class CombatSystem
         }
     }
 
+    private void AlertPack(EnemyEntity hitEnemy)
+    {
+        hitEnemy.IsAggroed = true;
+        foreach (var other in Enemies)
+        {
+            if (other.IsDead || other.IsAggroed) continue;
+            if (DistanceXZ(hitEnemy.Position, other.Position) <= 12f)
+            {
+                other.IsAggroed = true;
+            }
+        }
+    }
+
     private void KillEnemy(EnemyEntity enemy, IsometricCamera camera)
     {
         enemy.IsDead = true;
-        enemy.DeathTimer = 0.45f;
+        enemy.DeathTimer = 0.56f;
+        enemy.DeathRollSign = _rng.NextDouble() < 0.5 ? -1f : 1f;
         Player.Stats.Kills++;
         Player.KillsTowardPotion++;
 
@@ -646,37 +845,40 @@ public sealed class CombatSystem
 
         int xp = enemy.Kind switch
         {
-            EnemyKind.SkeletonWarrior => 24,
-            EnemyKind.CultistWarlock => 34,
-            EnemyKind.AbyssalBrute => 55,
-            EnemyKind.CryptWardenBoss => 180,
-            _ => 20
+            EnemyKind.SkeletonWarrior => 28,
+            EnemyKind.CultistWarlock => 38,
+            EnemyKind.AbyssalBrute => 64,
+            EnemyKind.CryptWardenBoss => 240,
+            _ => 24
         };
         if (enemy.IsElite) xp = (int)(xp * 1.6f);
 
         GrantExperience(xp);
 
-        int gold = _rng.Next(12, 28) * CurrentWave * (enemy.Kind == EnemyKind.CryptWardenBoss ? 4 : 1);
+        int gold = _rng.Next(14, 30) * Math.Max(1, enemy.ThreatLevel) * (enemy.Kind == EnemyKind.CryptWardenBoss ? 5 : 1);
         Player.Stats.Gold += gold;
 
-        SpawnBurst(enemy.Position + Vector3.Up * 1.0f, new Color(235, 65, 55), enemy.Kind == EnemyKind.CryptWardenBoss ? 42 : 18, 8.5f, 0.55f, additive: true);
+        SpawnBurst(enemy.Position + Vector3.Up * 1.0f, new Color(235, 65, 55), enemy.Kind == EnemyKind.CryptWardenBoss ? 48 : 18, 8.5f, 0.55f, additive: true);
 
         if (enemy.Kind == EnemyKind.CryptWardenBoss)
         {
             camera.AddShake(0.65f, 0.42f);
             ActiveBoss = null;
-            DropLootItem(enemy.Position, ItemRarity.Legendary);
-            DropLootItem(enemy.Position, ItemRarity.Rare);
+            BossDefeated = true;
+            DropLootItem(enemy.Position, ItemRarity.Legendary, enemy.ThreatLevel + 1);
+            DropLootItem(enemy.Position, ItemRarity.Rare, enemy.ThreatLevel);
             SpawnHealthGlobe(enemy.Position);
+            WaveBannerText = "MALAKOR VANQUISHED  •  THE CATHEDRAL IS CLEANSED";
+            WaveBannerTimer = 4.2f;
         }
         else
         {
-            double dropChance = enemy.IsElite ? 0.72 : 0.24;
+            double dropChance = enemy.IsElite ? 0.80 : 0.28;
             if (_rng.NextDouble() < dropChance)
             {
-                DropLootItem(enemy.Position, enemy.IsElite ? ItemRarity.Rare : null);
+                DropLootItem(enemy.Position, enemy.IsElite ? ItemRarity.Rare : null, enemy.ThreatLevel);
             }
-            if (_rng.NextDouble() < (enemy.IsElite ? 0.65 : 0.22))
+            if (_rng.NextDouble() < (enemy.IsElite ? 0.65 : 0.24))
             {
                 SpawnHealthGlobe(enemy.Position);
             }
@@ -701,17 +903,17 @@ public sealed class CombatSystem
         }
     }
 
-    private void DropLootItem(Vector3 origin, ItemRarity? forcedRarity)
+    private void DropLootItem(Vector3 origin, ItemRarity? forcedRarity, int powerLevel = 1)
     {
-        LootItem item = LootGenerator.Generate(_rng, CurrentWave, forcedRarity);
+        LootItem item = LootGenerator.Generate(_rng, Math.Max(1, powerLevel), forcedRarity);
         float angle = (float)(_rng.NextDouble() * MathHelper.TwoPi);
-        float horizSpeed = 2.6f + (float)_rng.NextDouble() * 2.4f;
+        float horizSpeed = 2.4f + (float)_rng.NextDouble() * 2.2f;
 
         LootDrops.Add(new LootDropEntity
         {
             Item = item,
             Position = origin + Vector3.Up * 0.9f,
-            Velocity = new Vector3(MathF.Cos(angle) * horizSpeed, 6.2f + (float)_rng.NextDouble() * 2.2f, MathF.Sin(angle) * horizSpeed),
+            Velocity = new Vector3(MathF.Cos(angle) * horizSpeed, 6.0f + (float)_rng.NextDouble() * 2.0f, MathF.Sin(angle) * horizSpeed),
             GroundY = _map.GetGroundHeight(origin.X, origin.Z)
         });
 
@@ -789,6 +991,8 @@ public sealed class CombatSystem
 
     private void UpdateEnemies(float dt, IsometricCamera camera)
     {
+        bool playerInTown = _map.IsInSafeTown(Player.Position);
+
         for (int i = Enemies.Count - 1; i >= 0; i--)
         {
             var e = Enemies[i];
@@ -809,16 +1013,66 @@ public sealed class CombatSystem
             }
 
             e.HitFlashTimer = MathF.Max(0f, e.HitFlashTimer - dt);
+            e.HitRecoilTimer = MathF.Max(0f, e.HitRecoilTimer - dt);
             e.AttackAnimTimer = MathF.Max(0f, e.AttackAnimTimer - dt);
             e.AttackTimer = MathF.Max(0f, e.AttackTimer - dt);
             e.SpecialTimer = MathF.Max(0f, e.SpecialTimer - dt);
             e.ChillTimer = MathF.Max(0f, e.ChillTimer - dt);
 
-            // Apply knockback decay
             if (e.KnockbackVelocity.LengthSquared() > 0.05f)
             {
                 e.Position += e.KnockbackVelocity * dt;
                 e.KnockbackVelocity *= MathF.Exp(-9f * dt);
+            }
+
+            float distToPlayer = DistanceXZ(e.Position, Player.Position);
+            float distFromHome = DistanceXZ(e.Position, e.HomePosition);
+
+            // Aggro / leash logic for open-world encounters
+            if (!e.IsAggroed)
+            {
+                float aggroR = e.Kind == EnemyKind.CryptWardenBoss ? 22f : GameConfig.EnemyAggroRange;
+                if (!playerInTown && distToPlayer <= aggroR)
+                {
+                    AlertPack(e);
+                }
+            }
+            else
+            {
+                if (playerInTown || distFromHome > GameConfig.EnemyLeashRange || distToPlayer > GameConfig.EnemyLeashRange + 6f)
+                {
+                    e.IsAggroed = false;
+                }
+            }
+
+            float chillMult = e.ChillTimer > 0f ? 0.52f : 1f;
+
+            // Idle / return to home camp when not aggroed
+            if (!e.IsAggroed)
+            {
+                if (distFromHome > 2.2f)
+                {
+                    Vector3 toHome = e.HomePosition - e.Position;
+                    toHome.Y = 0f;
+                    toHome.Normalize();
+                    e.Position += toHome * (e.MoveSpeed * 0.72f) * dt;
+                    e.FacingYaw = LerpAngle(e.FacingYaw, MathF.Atan2(toHome.X, toHome.Z), 1f - MathF.Exp(-8f * dt));
+                    e.MoveBlend = MathHelper.Lerp(e.MoveBlend, 0.75f, 1f - MathF.Exp(-10f * dt));
+                    e.WalkCycle += dt * 7.2f;
+                    e.Health = MathF.Min(e.MaxHealth, e.Health + e.MaxHealth * 0.12f * dt);
+                    e.Position = _map.ResolveWorldCollision(e.Position, e.Radius);
+                }
+                else
+                {
+                    e.MoveBlend = MathHelper.Lerp(e.MoveBlend, 0f, 1f - MathF.Exp(-9f * dt));
+                }
+                continue;
+            }
+
+            // Show boss bar once the player engages Malakor
+            if (e.Kind == EnemyKind.CryptWardenBoss)
+            {
+                ActiveBoss = e;
             }
 
             Vector3 toPlayer = Player.Position - e.Position;
@@ -828,9 +1082,6 @@ public sealed class CombatSystem
 
             e.FacingYaw = LerpAngle(e.FacingYaw, MathF.Atan2(dir.X, dir.Z), 1f - MathF.Exp(-10f * dt));
 
-            float chillMult = e.ChillTimer > 0f ? 0.52f : 1f;
-
-            // Movement & separation
             bool shouldMove = e.Kind switch
             {
                 EnemyKind.CultistWarlock => dist > e.AttackRange * 0.88f,
@@ -854,10 +1105,26 @@ public sealed class CombatSystem
                 }
             }
 
-            if (move.LengthSquared() > 0.05f)
+            // Keep enemies strictly outside Ashehaven's safe perimeter
+            Vector3 nextPos = e.Position + move * dt;
+            if (_map.IsInSafeTown(nextPos))
+            {
+                move = Vector3.Zero;
+            }
+
+            bool enemyMoving = move.LengthSquared() > 0.05f;
+            e.MoveBlend = MathHelper.Lerp(e.MoveBlend, enemyMoving ? 1f : 0f, 1f - MathF.Exp(-(enemyMoving ? 11f : 9f) * dt));
+            if (enemyMoving)
             {
                 e.Position += move * dt;
-                e.WalkCycle += dt * 8.5f * chillMult;
+                float cycleRate = e.Kind switch
+                {
+                    EnemyKind.AbyssalBrute => 6.4f,
+                    EnemyKind.CryptWardenBoss => 6.8f,
+                    EnemyKind.CultistWarlock => 7.2f,
+                    _ => 9.2f
+                };
+                e.WalkCycle += dt * cycleRate * chillMult;
             }
 
             e.Position = _map.ResolveWorldCollision(e.Position, e.Radius);
@@ -871,7 +1138,9 @@ public sealed class CombatSystem
                         if (dist <= e.AttackRange + GameConfig.PlayerRadius + 0.35f)
                         {
                             e.AttackTimer = e.AttackCooldown / chillMult;
-                            e.AttackAnimTimer = 0.28f;
+                            e.IsSpecialAttack = false;
+                            e.AttackAnimDuration = 0.34f;
+                            e.AttackAnimTimer = e.AttackAnimDuration;
                             DamagePlayer(e.Damage, camera);
                         }
                         break;
@@ -880,7 +1149,9 @@ public sealed class CombatSystem
                         if (dist <= e.AttackRange + 1.5f)
                         {
                             e.AttackTimer = e.AttackCooldown / chillMult;
-                            e.AttackAnimTimer = 0.32f;
+                            e.IsSpecialAttack = false;
+                            e.AttackAnimDuration = 0.42f;
+                            e.AttackAnimTimer = e.AttackAnimDuration;
                             Projectiles.Add(new ProjectileEntity
                             {
                                 Position = e.Position + Vector3.Up * 1.25f + dir * 0.8f,
@@ -898,7 +1169,9 @@ public sealed class CombatSystem
                         if (dist <= e.AttackRange + 1.4f)
                         {
                             e.AttackTimer = e.AttackCooldown / chillMult;
-                            e.AttackAnimTimer = 0.45f;
+                            e.IsSpecialAttack = true;
+                            e.AttackAnimDuration = 0.82f;
+                            e.AttackAnimTimer = e.AttackAnimDuration;
                             Telegraphs.Add(new TelegraphZone
                             {
                                 Position = e.Position + dir * 1.4f,
@@ -915,8 +1188,9 @@ public sealed class CombatSystem
                         if (e.SpecialTimer <= 0f)
                         {
                             e.SpecialTimer = 5.2f;
-                            e.AttackAnimTimer = 0.5f;
-                            // Ring of 8 arcane-fire orbs + slam telegraph on player
+                            e.IsSpecialAttack = true;
+                            e.AttackAnimDuration = 0.72f;
+                            e.AttackAnimTimer = e.AttackAnimDuration;
                             for (int k = 0; k < 8; k++)
                             {
                                 float a = (k / 8f) * MathHelper.TwoPi + e.FacingYaw;
@@ -945,7 +1219,9 @@ public sealed class CombatSystem
                         else if (dist <= e.AttackRange + GameConfig.PlayerRadius + 0.5f)
                         {
                             e.AttackTimer = e.AttackCooldown / chillMult;
-                            e.AttackAnimTimer = 0.36f;
+                            e.IsSpecialAttack = false;
+                            e.AttackAnimDuration = 0.44f;
+                            e.AttackAnimTimer = e.AttackAnimDuration;
                             DamagePlayer(e.Damage, camera);
                         }
                         break;
@@ -956,7 +1232,7 @@ public sealed class CombatSystem
 
     private void DamagePlayer(float rawDamage, IsometricCamera camera)
     {
-        if (Player.InvulnTimer > 0f || Player.Health <= 0f)
+        if (Player.InvulnTimer > 0f || Player.Health <= 0f || _map.IsInSafeTown(Player.Position))
         {
             return;
         }
@@ -964,6 +1240,7 @@ public sealed class CombatSystem
         float mitigated = MathF.Max(2f, rawDamage * (1f - Player.Stats.DamageReduction));
         Player.Health = MathF.Max(0f, Player.Health - mitigated);
         Player.HitFlashTimer = 0.16f;
+        Player.HitRecoilTimer = 0.20f;
         _audio.Play("hurt", 0.55f);
         camera.AddShake(0.28f, 0.16f);
 
@@ -1041,7 +1318,6 @@ public sealed class CombatSystem
             Vector3 start = m.TargetPosition + new Vector3(-5f, 22f, -4f);
             m.CurrentPosition = Vector3.Lerp(start, m.TargetPosition, t * t);
 
-            // Fiery meteor trail
             SpawnBurst(m.CurrentPosition, new Color(255, 130, 38), 3, 3.2f, 0.28f, additive: true);
 
             if (m.Elapsed >= m.Duration && !m.Impacted)
@@ -1173,12 +1449,13 @@ public sealed class CombatSystem
     {
         _ambientParticleTimer -= dt;
         if (_ambientParticleTimer > 0f) return;
-        _ambientParticleTimer = 0.06f;
+        _ambientParticleTimer = 0.08f;
 
-        // Rising embers from every flaming brazier
+        // Rising embers only from braziers near the player
         foreach (var b in _map.Braziers)
         {
-            if (_rng.NextDouble() < 0.45)
+            if (DistanceXZ(b.Position, Player.Position) > 46f) continue;
+            if (_rng.NextDouble() < 0.42)
             {
                 Particles.Add(new Particle3D
                 {
@@ -1194,66 +1471,39 @@ public sealed class CombatSystem
         }
     }
 
-    private void UpdateWaveProgression(float dt)
+    private void PopulateWorldEncounters()
     {
-        bool anyAlive = false;
-        foreach (var e in Enemies)
+        foreach (var camp in _map.Camps)
         {
-            if (!e.IsDead)
+            if (camp.IsBossCamp)
             {
-                anyAlive = true;
-                break;
+                SpawnEnemyAt(EnemyKind.CryptWardenBoss, camp.Center, camp.ThreatLevel, isElite: true);
+                for (int i = 0; i < camp.Count; i++)
+                {
+                    float a = (i / (float)camp.Count) * MathHelper.TwoPi + 0.4f;
+                    Vector3 offset = new(MathF.Cos(a) * 6.5f, 0f, MathF.Sin(a) * 6.5f);
+                    SpawnEnemyAt(camp.SecondaryKind, camp.Center + offset, camp.ThreatLevel, isElite: i == 0);
+                }
+                continue;
             }
-        }
 
-        if (!anyAlive)
-        {
-            _waveClearDelay += dt;
-            if (_waveClearDelay >= 2.1f)
+            for (int i = 0; i < camp.Count; i++)
             {
-                _waveClearDelay = 0f;
-                CurrentWave++;
-                SpawnWave(CurrentWave);
+                float a = (i / (float)camp.Count) * MathHelper.TwoPi + (float)_rng.NextDouble() * 0.6f;
+                float r = 2.0f + (float)_rng.NextDouble() * 5.2f;
+                Vector3 pos = camp.Center + new Vector3(MathF.Cos(a) * r, 0f, MathF.Sin(a) * r);
+                EnemyKind kind = i < (camp.Count * 2) / 3 ? camp.PrimaryKind : camp.SecondaryKind;
+                bool isElite = camp.HasElite && i == 0;
+                SpawnEnemyAt(kind, pos, camp.ThreatLevel, isElite);
             }
         }
     }
 
-    private void SpawnWave(int wave)
+    private EnemyEntity SpawnEnemyAt(EnemyKind kind, Vector3 rawPos, int threatLevel, bool isElite)
     {
-        WaveBannerText = wave % 3 == 0 ? $"WAVE {wave} - CRYPT WARDEN AWAKENS" : $"WAVE {wave} - THE HORDE RISES";
-        WaveBannerTimer = 3.2f;
-
-        int skeletons = 4 + wave * 2;
-        int cultists = 1 + wave;
-        int brutes = wave >= 2 ? 1 + (wave - 1) / 2 : 0;
-
-        for (int i = 0; i < skeletons; i++)
-        {
-            SpawnEnemy(EnemyKind.SkeletonWarrior, wave, isElite: i == 0 && wave >= 2);
-        }
-        for (int i = 0; i < cultists; i++)
-        {
-            SpawnEnemy(EnemyKind.CultistWarlock, wave, isElite: false);
-        }
-        for (int i = 0; i < brutes; i++)
-        {
-            SpawnEnemy(EnemyKind.AbyssalBrute, wave, isElite: i == 0 && wave >= 4);
-        }
-
-        if (wave % 3 == 0)
-        {
-            ActiveBoss = SpawnEnemy(EnemyKind.CryptWardenBoss, wave, isElite: true);
-        }
-    }
-
-    private EnemyEntity SpawnEnemy(EnemyKind kind, int wave, bool isElite)
-    {
-        Vector3 baseSpawn = _map.SpawnPoints[_rng.Next(_map.SpawnPoints.Count)];
-        Vector3 pos = baseSpawn + new Vector3(((float)_rng.NextDouble() - 0.5f) * 3.5f, 0f, ((float)_rng.NextDouble() - 0.5f) * 3.5f);
-        pos = _map.ResolveWorldCollision(pos, 1.0f);
-
-        float scaleMult = 1f + (wave - 1) * 0.24f;
-        float eliteMult = isElite ? 1.65f : 1f;
+        Vector3 pos = _map.ResolveWorldCollision(rawPos, 1.1f);
+        float scaleMult = 1f + (threatLevel - 1) * 0.22f;
+        float eliteMult = isElite ? 1.62f : 1f;
 
         EnemyEntity enemy = kind switch
         {
@@ -1264,13 +1514,16 @@ public sealed class CombatSystem
                 DisplayName = isElite ? "ELITE BONE REAVER" : "SKELETON WARRIOR",
                 IsElite = isElite,
                 Position = pos,
+                HomePosition = pos,
+                ThreatLevel = threatLevel,
                 Radius = isElite ? 0.78f : 0.62f,
                 Scale = isElite ? 1.24f : 1.0f,
                 MaxHealth = 58f * scaleMult * eliteMult,
                 MoveSpeed = 4.6f,
-                Damage = 11f * scaleMult * (isElite ? 1.3f : 1f),
+                Damage = 10f * scaleMult * (isElite ? 1.3f : 1f),
                 AttackRange = 1.65f,
-                AttackCooldown = 1.15f
+                AttackCooldown = 1.15f,
+                SpawnRiseTimer = 0f
             },
             EnemyKind.CultistWarlock => new EnemyEntity
             {
@@ -1279,13 +1532,16 @@ public sealed class CombatSystem
                 DisplayName = isElite ? "ARCH-CULTIST" : "ABYSSAL WARLOCK",
                 IsElite = isElite,
                 Position = pos,
+                HomePosition = pos,
+                ThreatLevel = threatLevel,
                 Radius = 0.64f,
                 Scale = isElite ? 1.18f : 1.0f,
                 MaxHealth = 48f * scaleMult * eliteMult,
                 MoveSpeed = 3.8f,
-                Damage = 14f * scaleMult,
+                Damage = 13f * scaleMult,
                 AttackRange = 12.0f,
-                AttackCooldown = 2.15f
+                AttackCooldown = 2.15f,
+                SpawnRiseTimer = 0f
             },
             EnemyKind.AbyssalBrute => new EnemyEntity
             {
@@ -1294,32 +1550,39 @@ public sealed class CombatSystem
                 DisplayName = isElite ? "INFERNAL JUGGERNAUT" : "ABYSSAL BRUTE",
                 IsElite = isElite,
                 Position = pos,
+                HomePosition = pos,
+                ThreatLevel = threatLevel,
                 Radius = 1.05f,
                 Scale = isElite ? 1.48f : 1.32f,
                 MaxHealth = 145f * scaleMult * eliteMult,
                 MoveSpeed = 3.2f,
-                Damage = 20f * scaleMult,
+                Damage = 19f * scaleMult,
                 AttackRange = 2.4f,
-                AttackCooldown = 2.35f
+                AttackCooldown = 2.35f,
+                SpawnRiseTimer = 0f
             },
             _ => new EnemyEntity
             {
                 Id = _nextEnemyId++,
                 Kind = EnemyKind.CryptWardenBoss,
-                DisplayName = $"MALAKOR, CRYPT WARDEN (W{wave})",
+                DisplayName = "MALAKOR, CRYPT WARDEN",
                 IsElite = true,
-                Position = new Vector3(0f, _map.GetGroundHeight(0f, -18f), -18f),
+                Position = pos,
+                HomePosition = pos,
+                ThreatLevel = threatLevel,
                 Radius = 1.35f,
                 Scale = 1.72f,
-                MaxHealth = 480f * scaleMult,
+                MaxHealth = 540f * scaleMult,
                 MoveSpeed = 3.9f,
-                Damage = 24f * scaleMult,
+                Damage = 23f * scaleMult,
                 AttackRange = 2.9f,
                 AttackCooldown = 1.65f,
-                SpecialTimer = 2.5f
+                SpecialTimer = 2.5f,
+                SpawnRiseTimer = 0f
             }
         };
 
+        enemy.FacingYaw = (float)(_rng.NextDouble() * MathHelper.TwoPi);
         enemy.Health = enemy.MaxHealth;
         Enemies.Add(enemy);
         return enemy;

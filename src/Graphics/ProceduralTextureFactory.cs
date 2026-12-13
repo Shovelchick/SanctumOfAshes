@@ -16,6 +16,84 @@ public static class ProceduralTextureFactory
         return tex;
     }
 
+    public static Texture2D CreateWildernessFloor(GraphicsDevice device, int size = 512)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float macro = ValueNoise(x * 0.025f, y * 0.025f);
+                float mid = ValueNoise(x * 0.085f + 17.3f, y * 0.085f + 9.1f);
+                float fine = ValueNoise(x * 0.28f + 3.7f, y * 0.28f + 21.4f);
+                float tuft = ValueNoise(x * 0.62f, y * 0.62f);
+
+                // Dark-fantasy moss, weathered moor grass, and muted damp earth
+                float mossMix = Math.Clamp((macro * 0.65f + mid * 0.35f - 0.32f) * 1.9f, 0f, 1f);
+
+                float earthR = 64f + (mid - 0.5f) * 20f + (fine - 0.5f) * 12f;
+                float earthG = 58f + (mid - 0.5f) * 18f + (fine - 0.5f) * 10f;
+                float earthB = 54f + (mid - 0.5f) * 14f + (fine - 0.5f) * 8f;
+
+                float grassR = 46f + (fine - 0.5f) * 16f + (tuft - 0.5f) * 10f;
+                float grassG = 66f + (fine - 0.5f) * 20f + (tuft - 0.5f) * 12f;
+                float grassB = 48f + (fine - 0.5f) * 12f + (tuft - 0.5f) * 8f;
+
+                float r = MathHelper.Lerp(earthR, grassR, mossMix);
+                float g = MathHelper.Lerp(earthG, grassG, mossMix);
+                float b = MathHelper.Lerp(earthB, grassB, mossMix);
+
+                // Occasional tiny pale pebbles
+                if (tuft > 0.88f && fine > 0.65f)
+                {
+                    r += 24f;
+                    g += 22f;
+                    b += 20f;
+                }
+
+                data[y * size + x] = new Color(
+                    (byte)Math.Clamp(r, 0f, 255f),
+                    (byte)Math.Clamp(g, 0f, 255f),
+                    (byte)Math.Clamp(b, 0f, 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    public static Texture2D CreateTimberPlanks(GraphicsDevice device, int size = 256)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+        int plankH = size / 8;
+
+        for (int y = 0; y < size; y++)
+        {
+            int plank = y / plankH;
+            int ly = y % plankH;
+            float seam = Math.Min(ly, plankH - 1 - ly) < 2 ? 0.42f : 1f;
+            float plankTone = Hash2D(plank * 13 + 5, 19) * 26f;
+
+            for (int x = 0; x < size; x++)
+            {
+                float grain = ValueNoise(x * 0.04f + plank * 7f, y * 0.45f) * 26f;
+                float fine = ValueNoise(x * 0.22f, y * 0.75f) * 10f;
+                float tone = (92f + plankTone + grain + fine) * seam;
+
+                data[y * size + x] = new Color(
+                    (byte)Math.Clamp(tone * 1.12f, 0f, 255f),
+                    (byte)Math.Clamp(tone * 0.86f, 0f, 255f),
+                    (byte)Math.Clamp(tone * 0.66f, 0f, 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
     public static Texture2D CreateDungeonFloor(GraphicsDevice device, int size = 512)
     {
         var tex = new Texture2D(device, size, size);
@@ -358,6 +436,393 @@ public static class ProceduralTextureFactory
 
         tex.SetData(data);
         return tex;
+    }
+
+    public enum SkillIconKind
+    {
+        Cleave,
+        Whirlwind,
+        Meteor,
+        FrostNova,
+        Dash,
+        Potion
+    }
+
+    /// <summary>
+    /// Creates an anti-aliased white rounded rectangle texture suitable for 9-slice panel rendering.
+    /// </summary>
+    public static Texture2D CreateRoundedRect(GraphicsDevice device, int size = 64, float radius = 14f)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+        float half = size * 0.5f;
+        float bx = half - radius - 1f;
+        float by = half - radius - 1f;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float px = MathF.Abs(x + 0.5f - half) - bx;
+                float py = MathF.Abs(y + 0.5f - half) - by;
+                float d = MathF.Sqrt(MathF.Max(px, 0f) * MathF.Max(px, 0f) + MathF.Max(py, 0f) * MathF.Max(py, 0f))
+                    + MathF.Min(MathF.Max(px, py), 0f) - radius;
+
+                float alpha = Math.Clamp(0.5f - d, 0f, 1f);
+                data[y * size + x] = new Color((byte)255, (byte)255, (byte)255, (byte)(alpha * 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    /// <summary>
+    /// Creates an anti-aliased white rounded border outline texture suitable for 9-slice rendering.
+    /// </summary>
+    public static Texture2D CreateRoundedBorder(GraphicsDevice device, int size = 64, float radius = 14f, float thickness = 1.6f)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+        float half = size * 0.5f;
+        float bx = half - radius - 1f;
+        float by = half - radius - 1f;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float px = MathF.Abs(x + 0.5f - half) - bx;
+                float py = MathF.Abs(y + 0.5f - half) - by;
+                float d = MathF.Sqrt(MathF.Max(px, 0f) * MathF.Max(px, 0f) + MathF.Max(py, 0f) * MathF.Max(py, 0f))
+                    + MathF.Min(MathF.Max(px, py), 0f) - radius;
+
+                // Crisp ring sitting right inside the outer edge
+                float outer = Math.Clamp(0.5f - d, 0f, 1f);
+                float inner = Math.Clamp(0.5f - (-d - thickness), 0f, 1f);
+                float alpha = outer * inner;
+                data[y * size + x] = new Color((byte)255, (byte)255, (byte)255, (byte)(alpha * 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    /// <summary>
+    /// Creates a soft SDF drop-shadow texture suitable for 9-slice elevation under floating cards.
+    /// </summary>
+    public static Texture2D CreateDropShadow(GraphicsDevice device, int size = 64, float radius = 12f, float blur = 12f)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+        float half = size * 0.5f;
+        float inset = blur + 2f;
+        float bx = half - inset - radius;
+        float by = half - inset - radius;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float px = MathF.Abs(x + 0.5f - half) - bx;
+                float py = MathF.Abs(y + 0.5f - half) - by;
+                float d = MathF.Sqrt(MathF.Max(px, 0f) * MathF.Max(px, 0f) + MathF.Max(py, 0f) * MathF.Max(py, 0f))
+                    + MathF.Min(MathF.Max(px, py), 0f) - radius;
+
+                float t = Math.Clamp(1f - d / blur, 0f, 1f);
+                float alpha = t * t * (3f - 2f * t);
+                data[y * size + x] = new Color((byte)0, (byte)0, (byte)0, (byte)(alpha * 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    /// <summary>
+    /// Creates a smooth vertical 1xN gradient texture for glass sheens, bars, and panel depth.
+    /// </summary>
+    public static Texture2D CreateVerticalGradient(GraphicsDevice device, int height = 64, Color? top = null, Color? bottom = null)
+    {
+        Color cTop = top ?? new Color(255, 255, 255, 255);
+        Color cBot = bottom ?? new Color(255, 255, 255, 0);
+        var tex = new Texture2D(device, 1, height);
+        var data = new Color[height];
+        for (int y = 0; y < height; y++)
+        {
+            float t = height > 1 ? y / (float)(height - 1) : 0f;
+            data[y] = Color.Lerp(cTop, cBot, t);
+        }
+        tex.SetData(data);
+        return tex;
+    }
+
+    /// <summary>
+    /// Creates a modern glass dome overlay with inner rim shading and curved specular crescent.
+    /// </summary>
+    public static Texture2D CreateGlassOrbOverlay(GraphicsDevice device, int size = 128)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+        float half = size * 0.5f;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x - half + 0.5f) / half;
+                float dy = (y - half + 0.5f) / half;
+                float dist = MathF.Sqrt(dx * dx + dy * dy);
+
+                if (dist >= 0.98f)
+                {
+                    data[y * size + x] = Color.Transparent;
+                    continue;
+                }
+
+                float edgeMask = Math.Clamp((0.98f - dist) * 24f, 0f, 1f);
+
+                // Curved top-left specular crescent
+                float sdx = (dx + 0.28f) / 0.52f;
+                float sdy = (dy + 0.42f) / 0.26f;
+                float specDist = MathF.Sqrt(sdx * sdx + sdy * sdy);
+                float spec = MathF.Pow(Math.Clamp(1f - specDist, 0f, 1f), 2.1f) * 0.58f;
+
+                // Subtle bottom-right bounce rim
+                float bdx = (dx - 0.16f) / 0.65f;
+                float bdy = (dy - 0.62f) / 0.22f;
+                float bounceDist = MathF.Sqrt(bdx * bdx + bdy * bdy);
+                float bounce = MathF.Pow(Math.Clamp(1f - bounceDist, 0f, 1f), 2.2f) * 0.16f;
+
+                // Soft inner dark vignette near the rim for 3D curvature
+                float vignette = MathF.Pow(Math.Clamp((dist - 0.52f) / 0.46f, 0f, 1f), 2.0f) * 0.62f;
+
+                float highlight = Math.Clamp(spec + bounce, 0f, 1f);
+                if (highlight > vignette * 0.45f)
+                {
+                    float a = Math.Clamp(highlight * edgeMask, 0f, 1f);
+                    data[y * size + x] = new Color((byte)255, (byte)255, (byte)255, (byte)(a * 255f));
+                }
+                else
+                {
+                    float a = Math.Clamp(vignette * edgeMask, 0f, 1f);
+                    data[y * size + x] = new Color((byte)6, (byte)8, (byte)14, (byte)(a * 255f));
+                }
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    /// <summary>
+    /// Creates a sleek circular radar minimap backdrop with concentric range rings and cardinal ticks.
+    /// </summary>
+    public static Texture2D CreateRadarFrame(GraphicsDevice device, int size = 192)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+        float half = size * 0.5f;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x - half + 0.5f) / half;
+                float dy = (y - half + 0.5f) / half;
+                float dist = MathF.Sqrt(dx * dx + dy * dy);
+
+                if (dist > 1f)
+                {
+                    data[y * size + x] = Color.Transparent;
+                    continue;
+                }
+
+                float outerAA = Math.Clamp((1f - dist) * (size * 0.45f), 0f, 1f);
+
+                // Base dark obsidian radar glass with subtle radial depth
+                float shade = MathHelper.Lerp(18f, 10f, dist * dist);
+                float r = shade * 0.85f;
+                float g = shade * 0.95f;
+                float b = shade * 1.35f;
+                float a = 0.84f;
+
+                // Subtle concentric range rings at 0.35 and 0.68
+                float ring1 = Math.Clamp(1f - MathF.Abs(dist - 0.35f) * 85f, 0f, 1f);
+                float ring2 = Math.Clamp(1f - MathF.Abs(dist - 0.68f) * 85f, 0f, 1f);
+                float grid = MathF.Max(ring1, ring2) * 0.16f;
+
+                // Subtle cardinal crosshairs near outer edge
+                bool onAxis = (MathF.Abs(dx) < 0.015f || MathF.Abs(dy) < 0.015f) && dist > 0.82f && dist < 0.94f;
+                if (onAxis) grid = MathF.Max(grid, 0.38f);
+
+                // Sleek outer metallic bezel ring
+                float bezel = Math.Clamp(1f - MathF.Abs(dist - 0.965f) * 42f, 0f, 1f);
+                float innerHighlight = Math.Clamp(1f - MathF.Abs(dist - 0.935f) * 75f, 0f, 1f) * 0.25f;
+
+                r = MathHelper.Lerp(r, 148f, grid);
+                g = MathHelper.Lerp(g, 162f, grid);
+                b = MathHelper.Lerp(b, 195f, grid);
+
+                if (bezel > 0.01f)
+                {
+                    // Subtle top-to-bottom metallic sheen on rim
+                    float sheen = MathHelper.Lerp(1.18f, 0.72f, (dy + 1f) * 0.5f);
+                    r = MathHelper.Lerp(r, 132f * sheen, bezel);
+                    g = MathHelper.Lerp(g, 140f * sheen, bezel);
+                    b = MathHelper.Lerp(b, 164f * sheen, bezel);
+                    a = MathHelper.Lerp(a, 0.96f, bezel);
+                }
+
+                r += innerHighlight * 120f;
+                g += innerHighlight * 128f;
+                b += innerHighlight * 150f;
+
+                data[y * size + x] = new Color(
+                    (byte)Math.Clamp(r, 0f, 255f),
+                    (byte)Math.Clamp(g, 0f, 255f),
+                    (byte)Math.Clamp(b, 0f, 255f),
+                    (byte)Math.Clamp(a * outerAA * 255f, 0f, 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    /// <summary>
+    /// Creates crisp anti-aliased white SDF skill icons for the modern action bar.
+    /// </summary>
+    public static Texture2D CreateSkillIcon(GraphicsDevice device, SkillIconKind kind, int size = 64)
+    {
+        var tex = new Texture2D(device, size, size);
+        var data = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                // Normalized [-1, 1] coordinates
+                float u = ((x + 0.5f) / size) * 2f - 1f;
+                float v = ((y + 0.5f) / size) * 2f - 1f;
+                float alpha = EvaluateSkillIconAlpha(kind, u, v, 2.2f / size);
+                data[y * size + x] = new Color((byte)255, (byte)255, (byte)255, (byte)(Math.Clamp(alpha, 0f, 1f) * 255f));
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+
+    private static float EvaluateSkillIconAlpha(SkillIconKind kind, float u, float v, float aa)
+    {
+        static float Smooth(float d, float aa) => Math.Clamp(0.5f - d / aa, 0f, 1f);
+
+        static float Seg(Vector2 p, Vector2 a, Vector2 b, float r)
+        {
+            Vector2 pa = p - a;
+            Vector2 ba = b - a;
+            float h = Math.Clamp(Vector2.Dot(pa, ba) / MathF.Max(Vector2.Dot(ba, ba), 1e-6f), 0f, 1f);
+            return (pa - ba * h).Length() - r;
+        }
+
+        var p = new Vector2(u, v);
+
+        switch (kind)
+        {
+            case SkillIconKind.Cleave:
+            {
+                // Sweeping crescent slash + diagonal blade handle
+                float outer = (p - new Vector2(0.08f, 0.14f)).Length() - 0.72f;
+                float inner = (p - new Vector2(-0.12f, 0.30f)).Length() - 0.62f;
+                float crescent = MathF.Max(outer, -inner);
+                float clip = -(u * 0.45f - v * 0.88f + 0.18f);
+                float slash = MathF.Max(crescent, clip);
+                float hilt = Seg(p, new Vector2(-0.56f, 0.56f), new Vector2(-0.18f, 0.18f), 0.065f);
+                float guard = Seg(p, new Vector2(-0.44f, 0.24f), new Vector2(-0.20f, 0.48f), 0.045f);
+                return Smooth(MathF.Min(slash, MathF.Min(hilt, guard)), aa);
+            }
+
+            case SkillIconKind.Whirlwind:
+            {
+                // Dual swirling vortex arcs around a core
+                float r = p.Length();
+                float ang = MathF.Atan2(v, u);
+                float d = 1f;
+                for (int arm = 0; arm < 2; arm++)
+                {
+                    float baseAng = ang + arm * MathF.PI;
+                    float spiralR = 0.20f + (((baseAng + MathF.PI * 2f) % (MathF.PI * 2f)) / (MathF.PI * 2f)) * 0.56f;
+                    float ring = MathF.Abs(r - spiralR) - 0.068f;
+                    if (r > 0.14f && r < 0.78f)
+                    {
+                        d = MathF.Min(d, ring);
+                    }
+                }
+                float core = r - 0.15f;
+                return Smooth(MathF.Min(d, core), aa);
+            }
+
+            case SkillIconKind.Meteor:
+            {
+                // Blazing comet head at bottom-left + 3 diagonal fiery tail streaks toward top-right
+                float core = (p - new Vector2(-0.22f, 0.24f)).Length() - 0.30f;
+                float tail1 = Seg(p, new Vector2(-0.12f, 0.14f), new Vector2(0.58f, -0.56f), 0.085f);
+                float tail2 = Seg(p, new Vector2(-0.34f, -0.02f), new Vector2(0.28f, -0.64f), 0.055f);
+                float tail3 = Seg(p, new Vector2(0.06f, 0.36f), new Vector2(0.64f, -0.22f), 0.055f);
+                return Smooth(MathF.Min(MathF.Min(core, tail1), MathF.Min(tail2, tail3)), aa);
+            }
+
+            case SkillIconKind.FrostNova:
+            {
+                // 6-point crystalline snowflake star
+                float d = 1f;
+                for (int i = 0; i < 3; i++)
+                {
+                    float a = i * (MathF.PI / 3f) + MathF.PI / 6f;
+                    Vector2 dir = new(MathF.Cos(a), MathF.Sin(a));
+                    Vector2 perp = new(-dir.Y, dir.X);
+                    d = MathF.Min(d, Seg(p, -dir * 0.68f, dir * 0.68f, 0.055f));
+                    // Crystal barbs near tips
+                    foreach (float sign in new[] { -1f, 1f })
+                    {
+                        Vector2 tip = dir * (0.42f * sign);
+                        d = MathF.Min(d, Seg(p, tip, tip + (dir * sign + perp * 0.85f) * 0.18f, 0.042f));
+                        d = MathF.Min(d, Seg(p, tip, tip + (dir * sign - perp * 0.85f) * 0.18f, 0.042f));
+                    }
+                }
+                float hexCore = p.Length() - 0.16f;
+                return Smooth(MathF.Min(d, hexCore), aa);
+            }
+
+            case SkillIconKind.Dash:
+            {
+                // Double forward motion chevrons + trailing speed line
+                float c1Top = Seg(p, new Vector2(-0.08f, -0.44f), new Vector2(0.38f, 0f), 0.075f);
+                float c1Bot = Seg(p, new Vector2(-0.08f, 0.44f), new Vector2(0.38f, 0f), 0.075f);
+                float c2Top = Seg(p, new Vector2(-0.48f, -0.36f), new Vector2(-0.08f, 0f), 0.062f);
+                float c2Bot = Seg(p, new Vector2(-0.48f, 0.36f), new Vector2(-0.08f, 0f), 0.062f);
+                float streak = Seg(p, new Vector2(-0.68f, 0f), new Vector2(-0.24f, 0f), 0.045f);
+                return Smooth(MathF.Min(MathF.Min(c1Top, c1Bot), MathF.Min(MathF.Min(c2Top, c2Bot), streak)), aa);
+            }
+
+            case SkillIconKind.Potion:
+            {
+                // Rounded ruby flask body + neck + rim + cork
+                float bulb = (p - new Vector2(0f, 0.22f)).Length() - 0.42f;
+                float neck = Seg(p, new Vector2(0f, -0.18f), new Vector2(0f, -0.44f), 0.13f);
+                float lip = Seg(p, new Vector2(-0.18f, -0.46f), new Vector2(0.18f, -0.46f), 0.055f);
+                float cork = Seg(p, new Vector2(0f, -0.58f), new Vector2(0f, -0.62f), 0.095f);
+                float flask = MathF.Min(MathF.Min(bulb, neck), MathF.Min(lip, cork));
+                // Small crescent shine cutout inside bulb for glass readability
+                float shine = (p - new Vector2(-0.16f, 0.16f)).Length() - 0.08f;
+                return Smooth(MathF.Max(flask, -shine), aa);
+            }
+
+            default:
+                return 0f;
+        }
     }
 
     private static float Hash2D(int x, int y)

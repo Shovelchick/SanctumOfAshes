@@ -65,10 +65,13 @@ public sealed class EnemyEntity
     public bool IsElite { get; init; }
 
     public Vector3 Position;
+    public Vector3 HomePosition;
     public Vector3 KnockbackVelocity;
     public float FacingYaw;
     public float Radius;
     public float Scale = 1f;
+    public bool IsAggroed;
+    public int ThreatLevel = 1;
 
     public float Health;
     public float MaxHealth;
