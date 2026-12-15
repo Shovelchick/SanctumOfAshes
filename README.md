@@ -4,7 +4,7 @@ A prototype 3D isometric action RPG (ARPG) inspired by *Diablo III/IV* and *Path
 
 ## Status
 
-**Version 0.0.2** — This repository is an early, playable **prototype**. All 3D geometry, textures, bitmap text, and PCM sound effects are generated procedurally at runtime, so no external asset packs or MGCB content pipeline setup are required to build and run the project.
+**Version 0.0.6** — This repository is an early, playable **prototype**. It supports both **Procedural** mode (100% runtime-generated geometry, textures, bitmap text, and PCM sound effects with zero MGCB setup) and **Fancy** mode (realistic `.png` textures and skill icons loaded from `Assets/Fancy/`, switchable live in Settings).
 
 ## Features
 

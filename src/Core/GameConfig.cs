@@ -8,10 +8,26 @@ public static class GameConfig
     public const int DefaultWidth = 1440;
     public const int DefaultHeight = 900;
 
-    // Arena dimensions (world units, Y is up)
-    public const float ArenaHalfSize = 30f;
-    public const float SanctuaryRadius = 7.2f;
-    public const float SanctuaryHeight = 0.42f;
+    // Open-world dimensions (world units, Y is up)
+    public const float WorldHalfSize = 110f;
+    public const float ArenaHalfSize = WorldHalfSize;
+
+    // Ashehaven safe town hub (centered at origin)
+    public const float TownRadius = 24f;
+    public const float TownPlazaRadius = 11.5f;
+    public const float WaypointRadius = 4.6f;
+
+    // Northern Ruined Cathedral boss sanctum
+    public const float CathedralCenterZ = -84f;
+    public const float CathedralRadius = 21f;
+    public const float SanctuaryRadius = 8.4f;
+    public const float SanctuaryHeight = 0.45f;
+
+    // World encounter & town services tuning
+    public const float EnemyAggroRange = 17.5f;
+    public const float EnemyLeashRange = 30f;
+    public const float NpcInteractRange = 3.8f;
+    public const int BlacksmithForgeCost = 100;
 
     // Camera settings (Diablo 3/4 / PoE perspective)
     public const float DefaultCameraDistance = 24f;
@@ -23,7 +39,7 @@ public static class GameConfig
 
     // Player tuning
     public const float PlayerRadius = 0.62f;
-    public const float BaseMoveSpeed = 8.4f;
+    public const float BaseMoveSpeed = 8.8f;
     public const float DashSpeed = 24f;
     public const float DashDuration = 0.19f;
     public const float DashCooldown = 2.4f;
@@ -56,6 +72,6 @@ public static class GameConfig
     public const float PotionCooldown = 1.0f;
 
     // Atmospheric palette
-    public static readonly Color FogColor = new(24, 26, 38);
-    public static readonly Color AmbientLightColor = new(102, 104, 128);
+    public static readonly Color FogColor = new(24, 28, 40);
+    public static readonly Color AmbientLightColor = new(106, 108, 130);
 }

@@ -12,6 +12,7 @@ public sealed class AudioSynth : IDisposable
     private const int SampleRate = 22050;
     private readonly Dictionary<string, SoundEffect> _sounds = new(StringComparer.Ordinal);
     private bool _audioAvailable = true;
+    public float MasterVolume { get; set; } = 0.8f;
 
     public AudioSynth()
     {
@@ -39,14 +40,16 @@ public sealed class AudioSynth : IDisposable
 
     public void Play(string name, float volume = 0.55f, float pitch = 0f)
     {
-        if (!_audioAvailable || !_sounds.TryGetValue(name, out var sfx))
+        if (!_audioAvailable || MasterVolume <= 0.001f || !_sounds.TryGetValue(name, out var sfx))
         {
             return;
         }
 
         try
         {
-            sfx.Play(Math.Clamp(volume, 0f, 1f), Math.Clamp(pitch, -1f, 1f), 0f);
+            float effectiveVol = Math.Clamp(volume * MasterVolume, 0f, 1f);
+            if (effectiveVol <= 0.001f) return;
+            sfx.Play(effectiveVol, Math.Clamp(pitch, -1f, 1f), 0f);
         }
         catch
         {

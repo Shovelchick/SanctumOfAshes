@@ -37,15 +37,22 @@ public sealed class IsometricCamera
         RebuildView();
     }
 
+    public bool ScreenShakeEnabled { get; set; } = true;
+    public float ZoomSpeedMultiplier { get; set; } = 1.0f;
+
     public void AddShake(float intensity, float duration)
     {
+        if (!ScreenShakeEnabled)
+        {
+            return;
+        }
         _shakeIntensity = MathF.Max(_shakeIntensity, intensity);
         _shakeTime = MathF.Max(_shakeTime, duration);
     }
 
     public void AdjustZoom(float delta)
     {
-        _targetDistance = Math.Clamp(_targetDistance - delta * 1.8f, GameConfig.MinCameraDistance, GameConfig.MaxCameraDistance);
+        _targetDistance = Math.Clamp(_targetDistance - delta * 1.8f * ZoomSpeedMultiplier, GameConfig.MinCameraDistance, GameConfig.MaxCameraDistance);
     }
 
     public void Update(float dt, Vector3 desiredTarget, Viewport viewport)
