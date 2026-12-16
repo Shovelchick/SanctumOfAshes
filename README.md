@@ -1,29 +1,40 @@
 # Sanctum of Ashes
 
-A prototype 3D isometric action RPG (ARPG) inspired by *Diablo III/IV* and *Path of Exile*, built with MonoGame, .NET 11, and C# 15.
+A playable prototype of a 3D isometric action RPG inspired by *Diablo* and *Path of Exile*. Set out from the fortified town of Ashehaven, fight through the Outer Wilds, and confront Malakor, the Crypt Warden, in the Ruined Cathedral.
 
-## Status
+**Version 0.0.6 · Playable prototype**
 
-**Version 0.0.6** — This repository is an early, playable **prototype**. It supports both **Procedural** mode (100% runtime-generated geometry, textures, bitmap text, and PCM sound effects with zero MGCB setup) and **Fancy** mode (realistic `.png` textures and skill icons loaded from `Assets/Fancy/`, switchable live in Settings).
+## From Ashehaven to the cathedral
 
-## Features
+- **Ashehaven.** Start at the waypoint in the town square. Healer Lyra restores health, mana, and flasks. Blacksmith Goren forges a piece of gear for 100 gold, and Elder Veyn points you toward the surrounding regions.
+- **The Outer Wilds.** Head north through the Ashen Moors, east into the Whispering Woods, or west into the Sunken Graveyard. The routes lead to camps of Skeletal Warriors, Cultist Warlocks, and Abyssal Brutes, including tougher elite enemies. Fight for experience, gold, and equipment, then use Town Portal to return to Ashehaven when you need supplies.
+- **The Ruined Cathedral.** Follow the northern road beyond the moors to Malakor's sanctum. Watch for attack markers around the raised rune circle and time your dodges as the Warden and his skeletal guards close in.
 
-- **3D Gothic Arena**: Procedurally textured flagstone courtyard, raised central sanctuary dais with a pulsing rune circle, intact and broken gothic pillars, fortress walls, crypt sarcophagi, and flaming braziers with flickering warm lighting, cool moonlit rim light, and distance fog.
-- **Isometric 3D Camera**: Perspective isometric framing with smooth target follow, mouse-wheel zoom, combat screen shake, and ground-plane ray picking.
-- **Articulated 3D Characters & Enemies**: Multi-part 3D hero rig plus Skeletal Warriors, Cultist Warlocks, Abyssal Brutes, and an escalating Crypt Warden boss encounter every third wave.
-- **ARPG Combat & Skills**: Click-to-move/attack and WASD movement, Cleave, channeled Whirlwind, targeted Meteor Strike, Frost Nova with chill/slow, Evade Dash charges, and refilling Health Flasks.
-- **Loot, Gear & HUD**: Bouncing 3D item drops with rarity-colored light beams (Common, Magic, Rare, Legendary), Health Globes, auto-equipping upgrades, clickable backpack (`Tab`), health and mana orbs, cooldown bar, boss/target bar, floating damage numbers, and a corner minimap.
+## Combat and loot
 
-## Build from Source
+Click to move or strike a target, or steer directly with WASD or the arrow keys. Use Cleave against enemies in front of you, channel Whirlwind in a crowd, aim Meteor Strike at the cursor, or slow nearby enemies with Frost Nova. Evade Dash has two rechargeable charges. The HUD tracks health, mana, cooldowns, and nearby enemies on the minimap.
 
-### Prerequisites
+Click equipment drops to pick them up. Rarity colors distinguish Common, Magic, Rare, and Legendary loot, and higher-power gear equips automatically. Open the Character Sheet and Backpack to compare or swap weapons, armor, and amulets. Health Globes restore health in the field, and the waypoint in Ashehaven refills your flasks.
 
-- [.NET 11 SDK](https://dotnet.microsoft.com/) (verified with `11.0.100`)
-- NuGet access on first restore for `MonoGame.Framework.DesktopGL` (`3.8.6.1`), which targets desktop OpenGL/SDL2 (Windows, Linux, and macOS).
+## Screenshots
 
-### Build and Run
+![The hero standing on the illuminated waypoint in Ashehaven's town square](docs/screenshots/ashehaven-fancy.png)
 
-From the repository root:
+*Ashehaven's waypoint in Fancy mode.*
+
+![Frost Nova spreading around the hero as enemies close in at a Whispering Woods camp](docs/screenshots/whispering-woods-procedural.png)
+
+*Frost Nova and a level-up in the Whispering Woods, rendered in Procedural mode.*
+
+![The hero fighting Malakor and skeletal guards on the Ruined Cathedral's rune circle](docs/screenshots/cathedral-frost-fancy.png)
+
+*The Crypt Warden encounter in Fancy mode.*
+
+## Build from source
+
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/) and use a desktop with an OpenGL-capable driver. The project targets `net11.0` with C# 15 and restores MonoGame DesktopGL 3.8.6.1 through NuGet.
+
+Run these commands from the repository root.
 
 ```sh
 dotnet restore SanctumOfAshes.slnx
@@ -31,28 +42,40 @@ dotnet build SanctumOfAshes.slnx
 dotnet run --project src/SanctumOfAshes.csproj
 ```
 
+Press `Enter` or `Space` on the title screen to begin.
+
 ## Controls
 
 | Input | Action |
 | --- | --- |
-| Left-Click (click or hold) | Move, attack hovered enemy, or pick up hovered loot |
-| `W` `A` `S` `D` / Arrow Keys | Direct isometric movement |
-| Right-Click or `1` | Cleave |
-| Hold `2` or `Q` | Whirlwind |
-| `3` or `E` | Meteor Strike (at cursor) |
-| `4` or `C` | Frost Nova |
+| Left click or hold | Move or attack the enemy under the cursor. Click loot to collect it or an NPC to interact. |
+| `WASD` / arrow keys | Move directly |
+| Right click or `1` | Cleave |
+| Hold `2` or `Q` | Channel Whirlwind |
+| `3` or `E` | Cast Meteor Strike at the cursor |
+| `4` or `C` | Cast Frost Nova around the hero |
 | `Space` | Evade Dash |
-| `R` or `F` | Health Flask |
-| `Tab` or `I` | Toggle Character Sheet & Backpack (click items to equip) |
-| `Alt` | Show all ground loot labels |
-| Mouse Wheel | Zoom camera |
-| `Esc` | Pause / Resume |
+| `R` or `F` | Use a Health Flask |
+| `T` | Return to the Ashehaven waypoint |
+| `Tab` or `I` | Toggle the Character Sheet and Backpack |
+| Hold `Alt` | Show ground loot labels |
+| Mouse wheel | Zoom the isometric camera |
+| `O` | Open or close Settings |
+| `Esc` | Pause or resume play, or close Settings |
 
-## Project Structure
+## Graphics and settings
 
-- `SanctumOfAshes.slnx` — Solution file referencing `src/SanctumOfAshes.csproj`
-- `src/SanctumOfAshes.csproj` — MonoGame DesktopGL project (`net11.0`, C# 15)
-- `src/Core/` — Game configuration, screen states, input/picking, and procedural PCM audio synthesizer
-- `src/World/` — 3D gothic arena layout and collision resolution
-- `src/Gameplay/` — Hero stats, procedural loot generation, entities, combat skills, AI, and wave director
-- `src/Graphics/` — Isometric camera, procedural 3D meshes and textures, bitmap font, 3D world renderer, and gothic HUD renderer
+Press `O` and select **Graphics Style** in the Graphics settings to switch between **Procedural** and **Fancy** during play. Procedural mode generates geometry, textures, and bitmap text at runtime. Fancy mode uses the bundled [textures and skill icons](Assets/Fancy), with procedural textures as a fallback. Both modes use the same 3D geometry and synthesized sound effects. The game builds without a separate MonoGame Content Builder (MGCB) step.
+
+Settings also include display mode, resolution, VSync, brightness, fog, volume, screen shake, camera zoom speed, and HUD visibility options.
+
+## Project structure
+
+| Path | Contents |
+| --- | --- |
+| [`SanctumOfAshes.slnx`](SanctumOfAshes.slnx) | Solution and build entry point |
+| [`src/Core/`](src/Core) | Input, settings, screen states, and audio synthesis |
+| [`src/World/`](src/World) | The overworld, town services, encounter layouts, and collision geometry |
+| [`src/Gameplay/`](src/Gameplay) | Hero stats, skills, enemy AI, and loot generation |
+| [`src/Graphics/`](src/Graphics) | Camera, meshes, textures, world rendering, and HUD |
+| [`Assets/Fancy/`](Assets/Fancy) | Optional textures and skill icons |

@@ -1,23 +1,17 @@
 {
   "version": 2,
-  "dgSpecHash": "26ZD34kZlUY=",
+  "dgSpecHash": "xyN8BA3KWdY=",
   "success": true,
-  "projectFilePath": "/Users/csb/Repositories/SCG/SanctumOfAshes/src/SanctumOfAshes.csproj",
+  "projectFilePath": "D:\\Repositories\\Shovelchick\\SanctumOfAshes\\src\\SanctumOfAshes.csproj",
   "expectedPackageFiles": [
-    "/Users/csb/.gemini/users/user1/.nuget/packages/monogame.framework.desktopgl/3.8.6.1/monogame.framework.desktopgl.3.8.6.1.nupkg.sha512",
-    "/Users/csb/.gemini/users/user1/.nuget/packages/monogame.library.openal/1.24.3.4/monogame.library.openal.1.24.3.4.nupkg.sha512",
-    "/Users/csb/.gemini/users/user1/.nuget/packages/monogame.library.sdl/2.32.10.2/monogame.library.sdl.2.32.10.2.nupkg.sha512",
-    "/Users/csb/.gemini/users/user1/.nuget/packages/nvorbis/0.10.4/nvorbis.0.10.4.nupkg.sha512"
+    "C:\\Users\\cbanw\\.nuget\\packages\\microsoft.net.illink.tasks\\11.0.1\\microsoft.net.illink.tasks.11.0.1.nupkg.sha512",
+    "C:\\Users\\cbanw\\.nuget\\packages\\monogame.framework.desktopgl\\3.8.6.1\\monogame.framework.desktopgl.3.8.6.1.nupkg.sha512",
+    "C:\\Users\\cbanw\\.nuget\\packages\\monogame.library.openal\\1.24.3.4\\monogame.library.openal.1.24.3.4.nupkg.sha512",
+    "C:\\Users\\cbanw\\.nuget\\packages\\monogame.library.sdl\\2.32.10.2\\monogame.library.sdl.2.32.10.2.nupkg.sha512",
+    "C:\\Users\\cbanw\\.nuget\\packages\\nvorbis\\0.10.4\\nvorbis.0.10.4.nupkg.sha512",
+    "C:\\Users\\cbanw\\.nuget\\packages\\microsoft.netcore.app.runtime.win-x64\\11.0.1\\microsoft.netcore.app.runtime.win-x64.11.0.1.nupkg.sha512",
+    "C:\\Users\\cbanw\\.nuget\\packages\\microsoft.windowsdesktop.app.runtime.win-x64\\11.0.1\\microsoft.windowsdesktop.app.runtime.win-x64.11.0.1.nupkg.sha512",
+    "C:\\Users\\cbanw\\.nuget\\packages\\microsoft.aspnetcore.app.runtime.win-x64\\11.0.1\\microsoft.aspnetcore.app.runtime.win-x64.11.0.1.nupkg.sha512"
   ],
-  "logs": [
-    {
-      "code": "NU1900",
-      "level": "Warning",
-      "message": "Error occurred while getting package vulnerability data: Unable to load the service index for source https://api.nuget.org/v3/index.json.",
-      "projectPath": "/Users/csb/Repositories/SCG/SanctumOfAshes/src/SanctumOfAshes.csproj",
-      "warningLevel": 1,
-      "filePath": "/Users/csb/Repositories/SCG/SanctumOfAshes/src/SanctumOfAshes.csproj",
-      "targetGraphs": []
-    }
-  ]
+  "logs": []
 }
