@@ -1,2 +1,0 @@
-D:\Repositories\Shovelchick\SanctumOfAshes\src\bin\Release\net11.0\win-x64\publish\SanctumOfAshes.pdb
-D:\Repositories\Shovelchick\SanctumOfAshes\src\bin\Release\net11.0\win-x64\publish\SanctumOfAshes.exe
